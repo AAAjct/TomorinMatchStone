@@ -1,0 +1,11 @@
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="11dp" android:insetRight="11dp"
+    android:insetTop="9dp" android:insetBottom="9dp">
+    <ripple android:color="#28172E39">
+        <item>
+            <shape android:shape="oval">
+                <solid android:color="#E3EBF0" />
+            </shape>
+        </item>
+    </ripple>
+</inset>

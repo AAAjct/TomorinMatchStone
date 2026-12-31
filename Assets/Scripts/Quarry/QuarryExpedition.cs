@@ -76,7 +76,7 @@ namespace PenguinQuarry
             bg.uvRect=id==0 ? new Rect(0,0,1,1) : Tile(id);
             LayoutActors();
             boulder.gameObject.SetActive(id==0);
-            play=Area(board,Modes[id],0,0,480,390);
+            play=Area(board,"Puzzle "+(id+1),0,0,480,390);
             if (id!=0)
             {
                 ui.Box(play,0,0,480,390,Panel,"Frame");

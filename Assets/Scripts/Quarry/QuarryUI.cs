@@ -150,7 +150,7 @@ namespace PenguinQuarry
 
         public RawImage Art(Transform root,Texture2D t,float x,float y,float w,float h)
         {
-            var art = Area(root,t.name,x,y,w,h).gameObject.AddComponent<RawImage>();
+            var art = Area(root,t.name=="自定义" ? "Custom Artwork" : t.name,x,y,w,h).gameObject.AddComponent<RawImage>();
             art.raycastTarget = false;
             art.texture = t;
             return art;
@@ -161,6 +161,13 @@ namespace PenguinQuarry
 
         public RawImage Icon(Transform root,int index,float x,float y,float size,bool flip=false)
         {
+            // Keep the notification and its text usable if the scene atlas is unavailable.
+            if (!atlas)
+            {
+                var fallback = Art(root,itemIcons,x,y,size,size);
+                fallback.uvRect = index%2==0 ? MushroomUV : IceUV;
+                return fallback;
+            }
             var icon = Art(root,atlas,x,y,size,size);
             icon.uvRect = new Rect((index%3 + (flip ? 1 : 0))/3f,index<3?.5f:0,(flip?-1:1)/3f,.5f);
             return icon;
@@ -169,7 +176,7 @@ namespace PenguinQuarry
         public Text Label(Transform root,string value,float x,float y,float w,float h,int size,Color tint,
             TextAnchor align=TextAnchor.MiddleCenter)
         {
-            var t = Area(root,value.Length == 0 ? "Value" : value,x,y,w,h).gameObject.AddComponent<Text>();
+            var t = Area(root,value.Length == 0 ? "Value" : "Label",x,y,w,h).gameObject.AddComponent<Text>();
             t.font = font;
             t.fontSize = size;
             t.color = tint;

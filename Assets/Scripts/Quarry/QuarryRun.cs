@@ -129,16 +129,6 @@ namespace PenguinQuarry
         public long BrainChance => BrainPercent(levels[Brain]);
         public int GuitarLength => 100+4*BaseLevel(Luck,levels[Luck]);
         static readonly int[] Yields = { 5, 11, 35, 326 };
-        // Cumulative production milestones. Buying equipment never erases progress.
-        static readonly double[] LegacyGoals = {
-            1200, 2.80e5, 7.5e6, 5.20e7, 2.25e8, 6.70e8,
-            1.75e9, 3.81e9, 7.29e9, 1.27e10, 2.04e10, 3.26e10,
-            5.18e10, 7.71e10, 1.09e11, 1.49e11, 2.01e11, 2.64e11,
-            3.41e11, 4.32e11, 5.40e11, 6.71e11, 8.23e11, 1.00e12,
-            1.20e12, 1.45e12, 1.74e12, 2.06e12, 2.42e12, 2.84e12,
-            3.30e12, 3.83e12, 4.40e12, 5.05e12, 5.77e12, 6.57e12
-        };
-
         public double stones, total;
         public long strikes;
         public int achievements, challenges, claimed;
@@ -262,8 +252,8 @@ namespace PenguinQuarry
             0 => 20*ActiveRanks[49]+Perk(16),
             1 => Perk(8),
             2 => 20*ActiveRanks[51]+Perk(6),
-            3 => 20*ActiveRanks[51]+50*ActiveRanks[52]+Perk(11),
-            _ => 20*ActiveRanks[51]+50*ActiveRanks[52]+Perk(18)
+            3 => 20*ActiveRanks[51]+50*ActiveRanks[52]+Perk(11)+(Claimed(GoldTask)?50:0),
+            _ => 20*ActiveRanks[51]+50*ActiveRanks[52]+Perk(18)+(Claimed(ResonanceTask)?100:0)
         };
 
         // Keep high tiers at the low end. A guarantee draws only from that same interval.
@@ -420,7 +410,8 @@ namespace PenguinQuarry
                 }
             }
         }
-        public bool muted, autoMine;
+        public bool autoMine;
+        public bool scientificStones;
         public bool AutoActive => autoMine;
         public double assistRemainder;
         public int treeSelection; // Save ID + 1; zero means no selection, including older saves.
@@ -432,8 +423,7 @@ namespace PenguinQuarry
         public int ResumeZone => CanMine(selectedZone-1) ? selectedZone-1 : Region;
 
         public int Region => Math.Min(cleared / 6, Regions.Length - 1);
-        public int pacingStart;
-        public int economyVersion;
+        public int economyVersion=5;
         public double progressOffset;
         static double Goal(int layer)
         {
@@ -441,94 +431,26 @@ namespace PenguinQuarry
             return Math.Round(10000*z*z*(1+59*z*z));
         }
 
-        static double OldGoal(int layer)
-        {
-            double zone=layer/6.0;
-            return Math.Round(10000*zone*zone*Math.Pow(Math.Clamp(zone,1,6),2));
-        }
         public double Next => progressOffset+Goal(cleared+1);
         public double Previous => progressOffset+Goal(cleared);
         public bool Seal => total>Next || (total==Next && totalCarry>=0);
 
-        void MigrateProgress()
+        internal void Normalize()
         {
-            // Map the fraction of the old layer, without converting a balance or granting free clears.
-            double Old(int layer) => layer==0 ? 0 : LegacyGoals[layer-1]*(1+.9*Math.Max(0,layer-Math.Max(1,pacingStart)));
-            if(cleared>=LegacyGoals.Length) progressOffset=total-Goal(cleared);
-            else if(total>0)
-            {
-                double fraction=Math.Clamp((total-Old(cleared))/(Old(cleared+1)-Old(cleared)),0,1);
-                progressOffset=total-Goal(cleared)-fraction*(Goal(cleared+1)-Goal(cleared));
-            }
-            economyVersion=1;
-        }
-
-        public bool Migrate(bool restoreLegacyBalance=false)
-        {
-            if(economyVersion==0) MigrateProgress();
-            else if(economyVersion==1)
-            {
-                double old=OldGoal(cleared);
-                double part=Math.Clamp((total-progressOffset-old)/(OldGoal(cleared+1)-old),0,1);
-                progressOffset=total-Goal(cleared)-part*(Goal(cleared+1)-Goal(cleared));
-            }
-            if(economyVersion<3)
-            {
-                // Old souls were lifetime base rewards; only unspent dust joins the wallet.
-                baseSoulsEarned=souls;
-                souls+=stardust;
-                stardust=0;
-                economyVersion=3;
-            }
+            if(levels?.Length!=Tools.Length) Array.Resize(ref levels,Tools.Length);
+            if(ranks?.Length!=Caps.Length) Array.Resize(ref ranks,Caps.Length);
             if(globalRanks?.Length!=GlobalTalents.Length) Array.Resize(ref globalRanks,GlobalTalents.Length);
-            if(spent==null || spent.Length!=4) spent=new int[4];
-            bool resetTree=ranks!=null && ranks.Length<=BandStart;
-            if (levels?.Length != Tools.Length || ranks?.Length != Caps.Length)
-            {
-                Array.Resize(ref levels,Tools.Length);
-                Array.Resize(ref ranks,Caps.Length);
-            }
-            MigrateBands();
-            if(economyVersion<4)
-            {
-                // Reimburse legacy linear prices only once, never on a mastery save.
-                for(int i=1;i<=3;i++)
-                {
-                    int n=levels[i], cap=Specialization[i];
-                    if(n<=cap) continue;
-                    double step=i==1?40:i==2?640:5500;
-                    stones+=(n-cap)*(Prices[i]+step*(n+cap-1.0)/2)*(100-3*ranks[12])/100;
-                    levels[i]=cap;
-                }
-                economyVersion=4;
-            }
-            if(economyVersion<5)
-            {
-                // Bank the old peak multiplier once; future resets pay for depth, not count.
-                depthPercent=11L*rebirths;
-                economyVersion=5;
-            }
-            // Calculate legacy balances only after refunding the old talent tree.
-            if(resetTree)
-            {
-                Array.Clear(ranks,0,ranks.Length);
-                inheritedRanks=0;
-                treeSelection=0;
-                treeZoom=treeFocusX=treeFocusY=0;
-            }
-            if(restoreLegacyBalance)
-                Crystals=(int)Math.Clamp((long)Earned(cleared)+2*globalRanks[1]+minedCrystals-crystalSpent
-                    -(TalentRanks-inheritedRanks),0,int.MaxValue);
+            if(spent?.Length!=4) Array.Resize(ref spent,4);
+            if(members?.Length!=Bands.Length*BandSize) Array.Resize(ref members,Bands.Length*BandSize);
+            band=Math.Clamp(band,0,Bands.Length-1);
             stones=Math.Round(stones,MidpointRounding.AwayFromZero);
             total=Math.Round(total,MidpointRounding.AwayFromZero);
-            return resetTree && cleared>0;
         }
 
         public static readonly string[] GlobalTalents={"星海之力","灵感菇储备","工具精算","离线开采"};
         public const int GlobalCap=5;
         public int[] globalRanks=new int[GlobalTalents.Length];
         public int rebirths, souls, ascensions, prestige, baseSoulsEarned;
-        public int stardust; // Legacy saves only.
         int BaseSoulGain => cleared/6;
         public int RebirthGain => BaseSoulGain+BonusSoulGain;
         public int RebirthBonus => (int)(15*Math.Sqrt(baseSoulsEarned));
@@ -544,7 +466,7 @@ namespace PenguinQuarry
         }
 
         public double OfflinePercent => OfflineEfficiency(globalRanks[3]);
-        public double OfflineEfficiency(int rank) => (25+10*rank)*(1+.01*Perk(23));
+        public double OfflineEfficiency(int rank) => (25+10*rank)*(1+.01*Perk(23))*(Claimed(DepthTask)?1.5:1);
         public const int AscensionLayer=18;
         int BonusSoulGain => cleared<AscensionLayer ? 0 : BaseSoulGain-2+baseSoulsEarned/3;
 
@@ -566,14 +488,14 @@ namespace PenguinQuarry
             return new QuarryRun {
                 achievements=achievements, challenges=challenges, claimed=claimed,
                 previousStrikes=previousStrikes+strikes, bestLayer=Math.Max(bestLayer,cleared),
-                economyVersion=5, muted=muted, autoMine=autoMine, autoUpgrade=autoUpgrade,
+                autoMine=autoMine, scientificStones=scientificStones, autoUpgrade=autoUpgrade,
                 treeSelection=treeSelection, autoTalent=autoTalent, treeZoom=treeZoom, treeFocusX=treeFocusX, treeFocusY=treeFocusY,
                 members=(int[])members.Clone(), band=band, autoRecruit=autoRecruit,
                 rebirths=rebirths+1, souls=souls+RebirthGain,
                 depthPercent=depthPercent+DepthGain(cleared),
                 baseSoulsEarned=baseSoulsEarned+permanentSouls, ascensions=ascensions+(extra>0?1:0), prestige=prestige+extra,
                 ranks=(int[])ranks.Clone(), inheritedRanks=TalentRanks,
-                globalRanks=(int[])globalRanks.Clone(), Crystals=2*globalRanks[1]
+                globalRanks=(int[])globalRanks.Clone(), Crystals=2*globalRanks[1]+(Claimed(ReserveTask)?5:0)
             };
         }
 
@@ -589,13 +511,13 @@ namespace PenguinQuarry
         void AddMushrooms(int count) => Crystals=(int)Math.Min(int.MaxValue,(long)Crystals+count);
 
         static int Earned(int layers) => layers + 2*(layers/6);
-        public int NextCrystals => Earned(cleared+1)-Earned(cleared);
+        public int NextCrystals => Earned(cleared+1)-Earned(cleared)+(Claimed(GlobalTask)?2:0);
         public int Bonus => 100+5*Math.Min(cleared,36)+(int)(15*Math.Sqrt(Math.Max(0,cleared-36)));
         public int Critical => 3 + ActiveRanks[1] + (frenzy>0 ? 2*ActiveRanks[27] : 0);
-        public int Interval => 8 - ActiveRanks[2];
-        public float Duration => (float)((9+ActiveRanks[8])*(1+.01*Math.Min(100,Perk(14))));
+        public int Interval => 8 - ActiveRanks[2] - (Claimed(RhythmTask)?1:0);
+        public float Duration => (float)((9+ActiveRanks[8])*(1+.01*Math.Min(100,Perk(14)))) + (Claimed(FrenzyTask)?2:0);
         double DurationOverflow => Math.Max(0,Perk(14)-100);
-        public int HeatGoal => 38 - 3*ActiveRanks[10];
+        public int HeatGoal => 38 - 3*ActiveRanks[10] - (Claimed(IgniteTask)?4:0);
         public bool Scout => ActiveRanks[14] > 0;
         public double Rage => 3+.25*ActiveRanks[9];
         public double Pierce => 3+.5*ActiveRanks[6];
@@ -786,6 +708,13 @@ namespace PenguinQuarry
             if(h.surge) bonus+=Extra(6);
             if(frenzy>0) bonus+=Extra(7);
             h.scale*=1+.01*bonus;
+            if(Claimed(MiningTask)) h.scale*=1.25;
+            if(h.critical && Claimed(HeavyTask)) h.scale*=1.5;
+            if(perfect && Claimed(ToolsTask)) h.scale*=1.2;
+            if(frenzy>0 && Claimed(TalentTask)) h.scale*=1.3;
+            if(combo==5 && Claimed(BrainTask)) h.scale*=1.5;
+            if(Claimed(TreeTask)) h.scale*=1.5;
+            if(Claimed(MasterTask)) h.scale*=1.4;
             return h;
         }
 
@@ -854,7 +783,7 @@ namespace PenguinQuarry
         }
 
         public double MushroomChance(bool enhanced) =>
-            Math.Min(1,(enhanced?.006:.002)*(1+.01*Perk(9)));
+            Math.Min(1,(enhanced?.006:.002)*(1+.01*Perk(9))*(Claimed(GatherTask)?1.5:1));
 
         // Resolve one deliberate move, never a frame tick.
         public Harvest Resolve(float seconds, bool perfect, double quality, bool manual=false, bool assisted=false)
@@ -864,6 +793,7 @@ namespace PenguinQuarry
             FinishSkills(h);
             // Star crystals are independent of the ore multiplier.
             ResolveOre(ref h);
+            ObserveStrike(h);
             h.brainStacks=RollStacks(BrainChance);
             h.crystal=UntilCrystal<=1 || drops.NextDouble()<MushroomChance(perfect || h.critical || combo==5);
             if (h.crystal)
@@ -974,6 +904,9 @@ namespace PenguinQuarry
             levels[i] += count;
             return true;
         }
+
+        public string StoneNumber(double v) => scientificStones && v>=10000
+            ? v.ToString("0.###e0",CultureInfo.InvariantCulture) : Number(v);
 
         public static string Number(double v) => v>=1e12 ? v.ToString("0.###E+0",CultureInfo.InvariantCulture) :
             v>=1e8 ? (v/1e8).ToString("0.##")+"亿" :

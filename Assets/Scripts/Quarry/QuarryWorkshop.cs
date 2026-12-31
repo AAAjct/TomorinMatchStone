@@ -67,7 +67,7 @@ namespace PenguinQuarry
         double drawnRate;
         bool drawnUnlock;
         float nextIndustry;
-        static string RateLabel(double n) => n<10000?n.ToString("0.##"):Number(n);
+        string RateLabel(double n) => n<10000?n.ToString("0.##"):run.StoneNumber(n);
 
         void IndustryPanel()
         {
@@ -84,7 +84,7 @@ namespace PenguinQuarry
                     DrawIndustry();
                     Save();
                 });
-                tab.name=Bands[i];
+                tab.name="Band "+(i+1);
                 var logo=Resources.Load<Texture2D>("BandArt/"+BandLogos[i]);
                 float scale=Mathf.Min(148f/logo.width,44f/logo.height);
                 float w=logo.width*scale, h=logo.height*scale;
@@ -94,14 +94,15 @@ namespace PenguinQuarry
             }
             bandBalance=ui.Label(panel,"",26,148,868,42,24,Gold);
             bandHint=ui.Label(panel,"",26,190,868,36,19,Pale);
+            var members=PanelList(panel,"Members",24,234,872,454,BandSize*92-6);
             for(int j=0;j<BandSize;j++)
             {
                 int role=j;
-                var row=ui.Box(panel,24,234+92*j,872,86,Paper,"Frame").rectTransform;
+                var row=ui.Box(members,0,92*j,872,86,Paper,"Frame").rectTransform;
                 var rim=ui.Box(row,11,7,72,72,Hex("846D59"),"Portrait");
                 var inset=ui.Box(rim.transform,3,3,66,66,Hex("E1D3BF"),"Portrait");
                 inset.gameObject.AddComponent<Mask>();
-                var image=portraitViews[j]=Area(inset.transform,"头像",0,0,66,66).gameObject.AddComponent<RawImage>();
+                var image=portraitViews[j]=Area(inset.transform,"Portrait",0,0,66,66).gameObject.AddComponent<RawImage>();
                 image.raycastTarget=false;
                 memberNames[j]=ui.Label(row,"",96,0,128,86,23,Color.black,TextAnchor.MiddleLeft);
                 memberCounts[j]=ui.Label(row,"",232,6,404,36,22,Note,TextAnchor.MiddleLeft);

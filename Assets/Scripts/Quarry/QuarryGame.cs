@@ -22,7 +22,7 @@ namespace PenguinQuarry
             [QuarryGame.SaveKey]="游戏进度", [QuarryMusic.Key]="音乐盒",
             ["members"]="成员等级", ["band"]="当前乐队", ["autoRecruit"]="自动招募",
             ["fraction"]="收益余数", ["balanceCarry"]="余额余数", ["totalCarry"]="累计余数",
-            ["plants"]="旧设施等级", ["research"]="旧研究值", ["legacyRate"]="继承产速",
+            ["legacyRate"]="继承产速",
             [nameof(QuarryRun.Crystals)]="剩余灵感菇",
             ["crystalSpent"]="招募消耗灵感菇", ["inheritedRanks"]="转生继承天赋等级", ["stones"]="石头数量",
             ["total"]="累计石头", ["strikes"]="配石次数", ["achievements"]="成就标记",
@@ -34,13 +34,13 @@ namespace PenguinQuarry
             ["resonance"]="共振", ["cargo"]="货物", ["reserve"]="储备",
             ["spent"]="工具已用次数", ["fired"]="触发标记", ["echo"]="回响",
             ["pursuit"]="追击", ["ironStreak"]="连续铁矿次数", ["oreEcho"]="矿石回响",
-            ["muted"]="静音", ["autoMine"]="自动挖矿", ["assistRemainder"]="助力余数",
+            ["autoMine"]="自动挖矿", ["scientificStones"]="石头科学计数", ["assistRemainder"]="助力余数",
             ["autoTalent"]="自动加点", ["treeSelection"]="选中天赋",
             ["treeZoom"]="天赋树缩放", ["treeFocusX"]="天赋树焦点横坐标", ["treeFocusY"]="天赋树焦点纵坐标",
-            ["selectedZone"]="选中区域", ["pacingStart"]="节奏起点", ["economyVersion"]="经济版本",
+            ["selectedZone"]="选中区域", ["economyVersion"]="经济版本",
             ["progressOffset"]="进度偏移", ["globalRanks"]="全局升级等级", ["rebirths"]="转生次数",
             ["souls"]="冰冰冰", ["ascensions"]="升华次数", ["prestige"]="声望",
-            ["baseSoulsEarned"]="累计基础冰冰冰", ["stardust"]="旧星尘", ["depthPercent"]="深挖加成百分比",
+            ["baseSoulsEarned"]="累计基础冰冰冰", ["depthPercent"]="深挖加成百分比",
             ["savedUtcTicks"]="存档时间UTC刻度", ["idleRemainder"]="挂机收益余数", ["autoUpgrade"]="自动升级",
             ["tracks"]="歌曲列表", ["current"]="当前歌曲", ["mode"]="播放模式",
             ["volume"]="音乐音量", ["restoreVolume"]="静音前音量", ["musicMuted"]="音乐静音", ["effects"]="音效音量", ["effectsMuted"]="音效静音", ["restoreEffects"]="静音前音效音量", ["order"]="播放顺序",
@@ -48,23 +48,6 @@ namespace PenguinQuarry
             ["id"]="歌曲编号", ["title"]="歌曲名称",
         };
         static readonly Dictionary<string,string> Keys = System.Linq.Enumerable.ToDictionary(Labels, p=>p.Value, p=>p.Key);
-
-        static QuarrySave()
-        {
-            Keys["配矿次数"]="strikes";
-            Keys["历史配矿次数"]="previousStrikes";
-            Keys["配矿掉落灵感菇"]="minedCrystals";
-            Keys["已用水晶"]="crystalSpent";
-            Keys["已挖水晶"]="minedCrystals";
-            Keys["未出水晶次数"]="dryHits";
-            Keys["继承等级"]="inheritedRanks";
-            Keys["热量"]="heat";
-            Keys["矿箱数"]="crates";
-            Keys["深度"]="depth";
-            Keys["深度百分比"]="depthPercent";
-            Keys["已用次数"]="spent";
-            Keys["保存时间刻度UTC"]="savedUtcTicks";
-        }
 
         static JObject Parse(string json)
         {
@@ -165,17 +148,17 @@ namespace PenguinQuarry
 
         static Dictionary<string,SavableObject> Decode(string json)
         {
-            var root = Parse(json);
             var result = new Dictionary<string,SavableObject>();
+            if (string.IsNullOrWhiteSpace(json)) return result;
+            var root = Parse(json);
             foreach (string key in new[]{QuarryGame.SaveKey, QuarryMusic.Key})
             {
-                // The old ESave envelope contains a JSON string under "value".
-                string value = root[Labels[key]] is JObject section
-                    ? Translate(section, Keys).ToString(Newtonsoft.Json.Formatting.None)
-                    : (string)root[key]?["value"];
-                if (value != null) result.Add(key, new SavableData<string>(key, value));
+                var section = root[Labels[key]];
+                if (section == null) continue;
+                string value = Translate((JObject)section, Keys).ToString(Newtonsoft.Json.Formatting.None);
+                result.Add(key, new SavableData<string>(key, value));
             }
-            if (root.HasValues && result.Count == 0 && root["$type"] == null)
+            if (root.HasValues && result.Count == 0)
                 throw new System.IO.InvalidDataException("存档缺少游戏进度或音乐盒");
             return result;
         }
@@ -188,7 +171,6 @@ namespace PenguinQuarry
         static Esper.ESave.SaveFile Open()
         {
             if (file != null) return file;
-            var imported = ImportLegacy(Application.persistentDataPath);
             var save = new Esper.ESave.SaveFile(new Esper.ESave.SaveFileSetupData
             {
                 fileName = "save",
@@ -201,100 +183,7 @@ namespace PenguinQuarry
                 backgroundTask = false
             });
             Check(save.operation, save.fullPath);
-            FinishMigration(save, imported);
             return file = save;
-        }
-
-        // ESave creates an empty file on open. Finish migration before constructing it.
-        static Dictionary<string,SavableObject> ImportLegacy(string directory)
-        {
-            string target = System.IO.Path.Combine(directory, "save.json");
-            if (System.IO.File.Exists(target)) return null;
-
-            string legacy = System.IO.Path.Combine(directory, "Saves", "Quarry.json");
-            if (Application.isEditor && !System.IO.File.Exists(legacy))
-                legacy = System.IO.Path.Combine(directory, "Saves", "QuarryEditor.json");
-
-            var data = System.IO.File.Exists(legacy)
-                ? Decode(System.IO.File.ReadAllText(legacy))
-                : new Dictionary<string,SavableObject>();
-            if (!System.IO.File.Exists(legacy + ".migrated"))
-            {
-                foreach (string key in new[]{QuarryGame.SaveKey, QuarryMusic.Key})
-                {
-                    if (data.ContainsKey(key)) continue;
-                    string value = PlayerPrefs.GetString(key, "");
-                    if (!string.IsNullOrEmpty(value)) data.Add(key, new SavableData<string>(key, value));
-                }
-            }
-            if (data.Count == 0) return null;
-
-            System.IO.Directory.CreateDirectory(directory);
-            string temp = target + ".tmp";
-            try
-            {
-                System.IO.File.WriteAllText(temp, Encode(data));
-                var check = Decode(System.IO.File.ReadAllText(temp));
-                foreach (var pair in data)
-                    if (!check.TryGetValue(pair.Key, out var value) ||
-                        !JToken.DeepEquals(Parse(value.GetValue<string>()), Parse(pair.Value.GetValue<string>())))
-                        throw new System.IO.IOException("存档迁移校验失败：" + target);
-                System.IO.File.Move(temp, target);
-                return data;
-            }
-            finally
-            {
-                System.IO.File.Delete(temp);
-            }
-        }
-
-        static void FinishMigration(Esper.ESave.SaveFile save, Dictionary<string,SavableObject> imported)
-        {
-            // Verify the final file through ESave, not just the temporary JSON.
-            if (imported != null)
-            {
-                foreach (var pair in imported)
-                    if (!save.HasData(pair.Key) ||
-                        !JToken.DeepEquals(Parse(pair.Value.GetValue<string>()), Parse(save.GetData<string>(pair.Key, ""))))
-                        throw new System.IO.IOException("存档迁移校验失败：" + save.fullPath);
-            }
-
-            string folder = System.IO.Path.Combine(save.directory, "Saves");
-            string legacy = System.IO.Path.Combine(folder, "Quarry.json");
-            string editor = System.IO.Path.Combine(folder, "QuarryEditor.json");
-            bool hasRun = PlayerPrefs.HasKey(QuarryGame.SaveKey);
-            bool hasMusic = PlayerPrefs.HasKey(QuarryMusic.Key);
-            if (!hasRun && !hasMusic && !System.IO.File.Exists(legacy) &&
-                !(Application.isEditor && System.IO.File.Exists(editor))) return;
-
-            // An already existing save may have been edited. Never overwrite it or
-            // discard its predecessors if a section or field is missing.
-            if (imported == null)
-            {
-                if (!save.HasData(QuarryGame.SaveKey) || !save.HasData(QuarryMusic.Key)) return;
-                var run = Parse(save.GetData<string>(QuarryGame.SaveKey, ""));
-                var music = Parse(save.GetData<string>(QuarryMusic.Key, ""));
-                foreach (var field in Parse(JsonUtility.ToJson(new QuarryRun())).Properties())
-                    if (run[field.Name] == null) return;
-                foreach (var field in Parse(JsonUtility.ToJson(new QuarryMusic())).Properties())
-                    if (music[field.Name] == null) return;
-            }
-
-            if (hasRun && save.HasData(QuarryGame.SaveKey)) PlayerPrefs.DeleteKey(QuarryGame.SaveKey);
-            if (hasMusic && save.HasData(QuarryMusic.Key)) PlayerPrefs.DeleteKey(QuarryMusic.Key);
-            if (hasRun || hasMusic) PlayerPrefs.Save();
-            if (!System.IO.Directory.Exists(folder)) return;
-            RemoveLegacyFile(legacy);
-            if (Application.isEditor) RemoveLegacyFile(editor);
-            if (System.IO.Directory.Exists(folder) && System.IO.Directory.GetFileSystemEntries(folder).Length == 0)
-                System.IO.Directory.Delete(folder);
-        }
-
-        static void RemoveLegacyFile(string path)
-        {
-            System.IO.File.Delete(path);
-            System.IO.File.Delete(path + ".bak");
-            System.IO.File.Delete(path + ".migrated");
         }
 
         static void Check(Esper.ESave.Threading.SaveFileOperation op, string path)
@@ -303,28 +192,29 @@ namespace PenguinQuarry
                 throw new System.IO.IOException("ESave failed: " + path);
         }
 
-        public static QuarryRun ReadRun(out bool migrated)
+        public static QuarryRun ReadRun()
         {
-            string json=Read(QuarryGame.SaveKey);
-            var run=JsonUtility.FromJson<QuarryRun>(json);
-            migrated=run.Migrate(Parse(json)[nameof(QuarryRun.Crystals)]==null);
+            var run = new QuarryRun();
+            string json = Read(QuarryGame.SaveKey);
+            if (json != null) JsonUtility.FromJsonOverwrite(json, run);
+            run.Normalize();
             return run;
         }
 
         public static string Read(string key)
         {
+            // A clean install needs no disk writes until the UI and input are ready.
+            string path = System.IO.Path.Combine(Application.persistentDataPath, "save.json");
+            if (file == null && !System.IO.File.Exists(path)) return null;
 #if UNITY_EDITOR
-            // Scene previews must not create a save or consume legacy player data.
             if (!Application.isPlaying)
             {
-                string path = System.IO.Path.Combine(Application.persistentDataPath, "save.json");
-                if (!System.IO.File.Exists(path)) return "{}";
                 var preview = Decode(System.IO.File.ReadAllText(path));
-                return preview.TryGetValue(key, out var item) ? item.GetValue<string>() : "{}";
+                return preview.TryGetValue(key, out var item) ? item.GetValue<string>() : null;
             }
 #endif
             var save = Open();
-            return save.HasData(key) ? save.GetData<string>(key, "{}") : "{}";
+            return save.HasData(key) ? save.GetData<string>(key) : null;
         }
 
         public static void Write(string key, string json, bool flush = true)
@@ -376,6 +266,12 @@ namespace PenguinQuarry
         Image rebirthDot;
         [SerializeField] Canvas canvas;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSplashScreen)]
+        static void ApplyStartupOrientation()
+        {
+            if(MobileScreen) Screen.orientation=SavedOrientation;
+        }
+
         void Awake()
         {
             QualitySettings.vSyncCount=0;
@@ -386,11 +282,11 @@ namespace PenguinQuarry
             WebGLInput.captureAllKeyboardInput=false;
             gameObject.name="QuarryWeb";
 #endif
-            run=QuarrySave.ReadRun(out bool migrated);
+            run=QuarrySave.ReadRun();
             double offline=run.SettleIdle(System.DateTime.UtcNow.Ticks,true);
-            CreateView(migrated);
+            CreateView();
             if(offline>0) ShowIncome("离线",offline);
-            Save();
+            // saveAt starts at zero: the first Update saves progress and initial awards together.
         }
 
 #if UNITY_EDITOR
@@ -402,15 +298,22 @@ namespace PenguinQuarry
             if (mineral) Destroy(mineral);
             dialog=play=null;
             skillAge=1;
-            CreateView(run.Migrate());
+            CreateView();
         }
 #endif
 
-        void CreateView(bool migrated)
+        void CreateView()
         {
-            if (!EventSystem.current && !FindAnyObjectByType<EventSystem>())
-                new GameObject("04  输入事件",typeof(EventSystem),typeof(InputSystemUIInputModule));
-            if(!canvas) canvas = new GameObject("02  主界面",typeof(Canvas),typeof(GraphicRaycaster)).GetComponent<Canvas>();
+            var events = EventSystem.current ?? FindAnyObjectByType<EventSystem>();
+            if (!events)
+            {
+                events = new GameObject("Event System").AddComponent<EventSystem>();
+                events.transform.SetParent(transform.parent,false);
+            }
+            if (!events.TryGetComponent<InputSystemUIInputModule>(out var input))
+                input = events.gameObject.AddComponent<InputSystemUIInputModule>();
+            input.enabled = events.enabled = true;
+            if(!canvas) canvas = new GameObject("Main Canvas",typeof(Canvas),typeof(GraphicRaycaster)).GetComponent<Canvas>();
             // Rebuilding the canvas on a script reload must not restart audio.
             if (sound==null) sound=new QuarrySound(gameObject);
             else sound.RestoreClips();
@@ -428,29 +331,29 @@ namespace PenguinQuarry
             Layout();
             EnterZone(run.ResumeZone);
             if (run.Seal) AdvanceLayers();
-            else if (migrated) Toast("天赋树已更新，灵感菇已退回");
-            UpdateGoals();
             Refresh();
         }
 
         void BuildInterface()
         {
             ui=new QuarryUI(typeface,items);
+#if !UNITY_ANDROID || UNITY_EDITOR
             foreach(int size in new[]{18,21,33,38,42,52,77})
-                typeface.RequestCharactersInTexture("+0123456789,.万亿",size);
+                typeface.RequestCharactersInTexture("+0123456789,.e万亿",size);
+#endif
             mineral=new Material(oreShader);
-            screen=Area(canvas.transform,"游戏画面",0,0,0,0);
+            screen=Area(canvas.transform,"Game Screen",0,0,0,0);
             screen.anchorMin=Vector2.zero;
             screen.anchorMax=Vector2.one;
             var border=ui.Box(screen,0,0,0,0,Ink).rectTransform;
-            border.name="安全区外背景";
+            border.name="Outer Background";
             border.anchorMin=Vector2.zero;
             border.anchorMax=Vector2.one;
-            root=Area(screen,"安全区",0,0,0,0);
-            field = Area(root,"中央矿区",0,0,920,900);
+            root=Area(screen,"Safe Area",0,0,0,0);
+            field = Area(root,"Quarry",0,0,920,900);
             landscape = ui.Art(field,valley,0,0,920,900).rectTransform;
-            landscape.name="矿区背景";
-            world = Area(field,"采矿与特效",0,0,920,900);
+            landscape.name="Quarry Background";
+            world = Area(field,"Mining and Effects",0,0,920,900);
             MakeWorld();
             MakeHud();
             MakeMusic();
@@ -458,10 +361,36 @@ namespace PenguinQuarry
             MakeNavigation();
         }
 
+#if UNITY_ANDROID && !UNITY_EDITOR
+        bool refreshText;
+
+        // The dynamic atlas uses physical pixels, not the 900-unit design resolution.
+        void RefreshMobileText()
+        {
+            var labels=root.GetComponentsInChildren<Text>();
+            var glyphs=new Dictionary<int,System.Text.StringBuilder>();
+            foreach(var label in labels)
+            {
+                if(label.font!=typeface || !label.isActiveAndEnabled || string.IsNullOrEmpty(label.text)) continue;
+                int size=Mathf.Max(1,Mathf.RoundToInt(label.fontSize*label.pixelsPerUnit));
+                if(!glyphs.TryGetValue(size,out var text))
+                    glyphs[size]=text=new System.Text.StringBuilder("+0123456789,.e万亿");
+                text.Append(label.text);
+            }
+            foreach(var pair in glyphs)
+                typeface.RequestCharactersInTexture(pair.Value.ToString(),pair.Key);
+            foreach(var label in labels)
+                if(label.font==typeface) label.FontTextureChanged();
+        }
+#endif
+
         void Layout() => Layout(Screen.safeArea,new Vector2Int(Screen.width,Screen.height));
 
         void Layout(Rect area,Vector2Int resolution)
         {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if(resolution!=lastScreen || safe!=area) refreshText=true;
+#endif
             safe=area;
             float scale = Mathf.Min(safe.height / 900f, safe.width / 1320f);
             if (scale <= 0) return;
@@ -557,20 +486,20 @@ namespace PenguinQuarry
 
         void MakeWorld()
         {
-            actors=Area(world,"主角与矿石",0,0,920,900);
+            actors=Area(world,"Actors",0,0,920,900);
             var rock = ui.Art(actors,ore,357,311,454,409);
-            rock.name="矿石";
+            rock.name="Ore";
             rock.material = mineral;
             boulder = rock.rectTransform;
             Pivot(boulder,.5f,.05f);
-            spray=Area(actors,"矿浆",0,0,920,900).gameObject.AddComponent<QuarrySpray>();
+            spray=Area(actors,"Ore Spray",0,0,920,900).gameObject.AddComponent<QuarrySpray>();
             spray.raycastTarget=false;
-            hero = Area(actors,"凑企鹅",151,346,324,340);
+            hero = Area(actors,"Penguin",151,346,324,340);
             Pivot(hero,.5f,.5f);
             penguin=hero.gameObject.AddComponent<QuarryPenguin>();
             penguin.texture=minato;
             penguin.raycastTarget=false;
-            var guitar=Area(hero,"大吉他",0,0,160,68);
+            var guitar=Area(hero,"Great Guitar",0,0,160,68);
             guitar.pivot=new Vector2(0,.5f);
             guitar.localScale=Vector3.one*(324f/300);
             penguin.guitar=guitar.gameObject.AddComponent<QuarryGuitar>();
@@ -578,15 +507,15 @@ namespace PenguinQuarry
             ApplySkins();
             penguin.Sample(0,run.GuitarLength);
             if(!Application.isPlaying) return;
-            var sparks=Area(world,"环境星光",0,0,920,900);
+            var sparks=Area(world,"Ambient Stars",0,0,920,900);
             for (int i=0;i<motes.Length;i++)
             {
                 float s = i%3 == 0 ? 12 : 6;
                 motes[i] = ui.Box(sparks,0,0,s,s,Hex("FFF5AADB"),"Star").rectTransform;
                 Pivot(motes[i],.5f,.5f);
             }
-            board = Area(actors,"矿区交互",338,300,480,390);
-            chips=QuarryParticles.Create(world,"碎石",ChipCount);
+            board = Area(actors,"Mining Board",338,300,480,390);
+            chips=QuarryParticles.Create(world,"Rock Chips",ChipCount);
         }
 
         void MakeHud()
@@ -595,9 +524,9 @@ namespace PenguinQuarry
             ui.Box(map.transform,15,11,31,31,Gold,"Map");
             ui.Label(map.transform,"地图",49,-2,80,56,25,White);
             map.gameObject.SetActive(false);
-            map.name="地图入口";
+            map.name="Map Button";
             stage=ui.Box(field,0,0,748,128,Hex("192D33FA")).rectTransform;
-            stage.name="底部资源与进度";
+            stage.name="Resource Bar";
             void Border(Vector2 min,Vector2 max,float x,float y,float w,float h)
             {
                 var edge=ui.Box(stage,x,y,w,h,new Color(1f,1f,1f,.3f)).rectTransform;
@@ -608,17 +537,17 @@ namespace PenguinQuarry
             Border(Vector2.zero,Vector2.right,0,-1,0,1);
             Border(Vector2.zero,Vector2.up,0,1,1,-2);
             Border(Vector2.right,Vector2.one,-1,1,1,-2);
-            balanceRow=Area(stage,"石头总数",0,0,380,92);
+            balanceRow=Area(stage,"Stone Counter",0,0,380,92);
             Pivot(balanceRow,.5f,.5f);
             balanceRow.gameObject.AddComponent<RectMask2D>();
             balance=ui.Label(balanceRow,"",0,4,240,80,58,Gold,TextAnchor.MiddleLeft);
-            balance.name="石头数量";
+            balance.name="Stone Count";
             balanceUnit=ui.Label(balanceRow,"石头",0,4,80,80,34,Color.white,TextAnchor.MiddleLeft);
             balanceUnit.alignByGeometry=true;
             zone=ui.Label(stage,"",0,0,338,42,26,White,TextAnchor.MiddleRight);
-            zone.name="矿区与层数";
+            zone.name="Zone and Depth";
             distance=ui.Label(stage,"",0,0,356,54,22,Cyan,TextAnchor.MiddleRight);
-            distance.name="产量与目标";
+            distance.name="Production and Target";
             balance.alignByGeometry=zone.alignByGeometry=distance.alignByGeometry=true;
             distance.horizontalOverflow=HorizontalWrapMode.Wrap;
             distance.verticalOverflow=VerticalWrapMode.Truncate;
@@ -627,12 +556,16 @@ namespace PenguinQuarry
             distance.resizeTextMaxSize=22;
             message = ui.Label(world,"",20,242,300,55,23,Gold,TextAnchor.MiddleCenter);
             Pivot(message.rectTransform,.5f,.5f);
-            message.name="状态提示";
+            message.name="Status Message";
             message.enabled = false;
         }
 
         void Update()
         {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            // A focus change during cold start may precede the first playable frame.
+            if (lostFocus && !paused && Application.isFocused) OnApplicationFocus(true);
+#endif
             UpdateMusic();
             float target=navigationOpen?1f:0f;
             bool sliding=navigationProgress!=target;
@@ -719,6 +652,13 @@ namespace PenguinQuarry
             AnimateLabels();
             UpdateGoals();
             if (!dialog && shopDirty && clock>=shopAt) RefreshShop(true);
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if(refreshText && !lostFocus && !paused)
+            {
+                refreshText=false;
+                RefreshMobileText();
+            }
+#endif
             if (Time.unscaledTime >= saveAt) Save();
         }
 
@@ -932,13 +872,13 @@ namespace PenguinQuarry
                 Fit(cupStatus,status,20,14);
                 cupStatus.color=run.levels[Cup]>0 && run.UntilCrystal==1 ? Gold : Note;
             }
-            string amount=Number(run.stones);
+            string amount=run.StoneNumber(run.stones);
             if (balance.text!=amount)
             {
                 balance.text=amount;
                 FitBalance();
             }
-            distance.text="石头 +"+RateLabel(RecentIncome())+"/秒 · 下层还差 "+Number(System.Math.Ceiling(run.Next-run.total));
+            distance.text="石头 +"+RateLabel(RecentIncome())+"/秒 · 下层还差 "+run.StoneNumber(System.Math.Ceiling(run.Next-run.total));
         }
 
         static void Fit(Text label,string value,int size,int min)
@@ -1012,9 +952,17 @@ namespace PenguinQuarry
         {
             if (run == null) return;
             if(!away) run.savedUtcTicks=System.Math.Max(run.savedUtcTicks,System.DateTime.UtcNow.Ticks);
-            music?.Save(flush:false);
-            QuarrySave.Write(SaveKey,JsonUtility.ToJson(run));
             saveAt = Time.unscaledTime + 12;
+            try
+            {
+                music?.Save(flush:false);
+                QuarrySave.Write(SaveKey,JsonUtility.ToJson(run));
+            }
+            catch (System.IO.IOException e)
+            {
+                Debug.LogException(e);
+                if (message) Toast("存档写入失败，稍后重试");
+            }
         }
         readonly Vector2[] startAt=new Vector2[LootCount], bends=new Vector2[LootCount];
         readonly int[] lootOre=new int[LootCount];
@@ -1139,6 +1087,9 @@ namespace PenguinQuarry
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             if (focus) gameWindow=GetActiveWindow();
 #endif
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if(focus) refreshText=true;
+#endif
             lostFocus=!focus;
             if (lostFocus)
             {
@@ -1155,6 +1106,9 @@ namespace PenguinQuarry
 
         void OnApplicationPause(bool value)
         {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if(!value) refreshText=true;
+#endif
             paused=value;
             UpdatePresence();
         }
@@ -1167,13 +1121,14 @@ namespace PenguinQuarry
 
         void UpdatePresence()
         {
-            // Losing input focus alone does not hide a desktop window or web canvas.
+            // Android split-screen and floating windows still render without input focus.
+            // Only a real pause switches from live production to idle settlement.
             bool leaving=paused;
 #if UNITY_WEBGL && !UNITY_EDITOR
             leaving |= pageHidden;
 #elif UNITY_STANDALONE_WIN && !UNITY_EDITOR
             leaving |= lostFocus && gameWindow!=System.IntPtr.Zero && IsIconic(gameWindow);
-#elif (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+#elif UNITY_IOS && !UNITY_EDITOR
             leaving |= lostFocus;
 #endif
             if(run==null || leaving==away) return;
@@ -1181,6 +1136,9 @@ namespace PenguinQuarry
             {
                 pendingTap=null;
                 miningHold=null;
+#if (UNITY_ANDROID || UNITY_STANDALONE) && !UNITY_EDITOR
+                music?.SaveProgress();
+#endif
                 Save();
                 away=true;
                 return;
@@ -1194,10 +1152,18 @@ namespace PenguinQuarry
 
         void ShowIncome(string source,double amount)
         {
-            Toast(source+"收益 +"+Number(amount));
+            Toast(source+"收益 +"+run.StoneNumber(amount));
         }
 
-        void OnApplicationQuit() => SaveOnExit();
+        void OnApplicationQuit()
+        {
+#if UNITY_EDITOR_WIN
+            music?.CloseEditorPlayback();
+#elif (UNITY_ANDROID || UNITY_STANDALONE) && !UNITY_EDITOR
+            music?.SaveProgress();
+#endif
+            SaveOnExit();
+        }
 
         void SaveOnExit()
         {

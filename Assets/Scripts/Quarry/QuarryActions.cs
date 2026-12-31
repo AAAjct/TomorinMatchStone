@@ -38,7 +38,7 @@ namespace PenguinQuarry
             for(int i=0;i<4;i++)
             {
                 if(i==2) continue;
-                var wave=Area(world,Actions[i],0,0,500,500).gameObject.AddComponent<QuarryShockwave>();
+                var wave=Area(world,"Action Wave "+(i+1),0,0,500,500).gameObject.AddComponent<QuarryShockwave>();
                 Pivot(wave.rectTransform,.5f,.5f);
                 wave.raycastTarget=false;
                 wave.enabled=false;

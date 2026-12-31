@@ -31,6 +31,8 @@ namespace PenguinQuarry
         readonly System.Collections.Generic.List<SongRow> songRows=new();
         SongRow draggedSong;
         int dropSlot;
+        float songPointerY, songGrabY;
+        bool SortingSong => draggedSong!=null && draggedSong.rect;
         Image emptySongs;
         int songWidth;
         int highlighted=-1;
@@ -48,13 +50,7 @@ namespace PenguinQuarry
 
         void InitMusic()
         {
-            if(music==null) music=QuarryMusic.Load(this,run.muted);
-            else if(run.muted)
-            {
-                music.volume=music.effects=0;
-                music.ApplyVolume();
-            }
-            run.muted=false;
+            if(music==null) music=QuarryMusic.Load(this);
             music.changed=Songs;
             sound.Volume=music.OutputEffects*.01f;
         }
@@ -73,7 +69,7 @@ namespace PenguinQuarry
 
         void MakeMusic()
         {
-            transport=Area(field,"播放控制",0,0,PlayerWidth,58);
+            transport=Area(field,"Playback Controls",0,0,PlayerWidth,58);
             hudVolume=PlayerControls(transport,out hudPlay,out hudMode);
             hudProgress=Timeline(field,0,0,PlayerWidth,out hudTitle);
             timeline=(RectTransform)hudTitle.transform.parent;
@@ -90,11 +86,11 @@ namespace PenguinQuarry
             Controls(parent,out toggle,out mode);
             const int volumeWidth=PlayerWidth-MusicWidth-10;
             var volume=ui.Box(parent,MusicWidth+10,0,volumeWidth,58,Panel,"Frame");
-            volume.name="音乐音量";
+            volume.name="Music Volume";
             StretchWidth(volume.rectTransform,0);
             volume.gameObject.AddComponent<MusicVolumeWheel>().adjust=ScrollVolume;
             var mute=ui.Box(volume.transform,0,0,44,58,Clear);
-            mute.name="扬声器";
+            mute.name="Speaker";
             var speaker=ui.Box(mute.transform,10,13,32,32,White);
             music.RememberVolume();
             Bind(mute,()=>{
@@ -110,17 +106,17 @@ namespace PenguinQuarry
         {
             Text Key(string label,int x,int w,Action click,int size=24)
             {
-                var key=Button(parent,x,0,w,58,Blue,()=>{ sound.Toggle(); click(); });
-                key.name=x==0?"上一首":x==164?"下一首":"播放模式";
+                var key=Button(parent,x,0,w,58,Blue,()=>{ if(SortingSong) return; sound.Toggle(); click(); });
+                key.name=x==0?"Previous Track":x==164?"Next Track":"Playback Mode";
                 return ui.Label(key.transform,label,0,-2,w,58,size,White);
             }
             Key("|◀",0,72,()=>music.Step(-1));
-            var play=Button(parent,82,0,72,58,Blue,()=>{ sound.Toggle(); music.Toggle(); });
-            play.name="播放与暂停";
+            var play=Button(parent,82,0,72,58,Blue,()=>{ if(SortingSong) return; sound.Toggle(); music.Toggle(); });
+            play.name="Play Pause";
             toggle=ui.Box(play.transform,24,15,24,24,White);
             Key("▶|",164,72,()=>music.Step(1));
-            var restart=Button(parent,246,0,72,58,Blue,()=>{ sound.Toggle(); music.Play(music.Index); });
-            restart.name="重新播放";
+            var restart=Button(parent,246,0,72,58,Blue,()=>{ if(SortingSong) return; sound.Toggle(); music.Play(music.Index); });
+            restart.name="Restart Track";
             ui.Box(restart.transform,22,13,28,28,White,"Restart");
             mode=Key("",328,104,music.Cycle,21);
             mode.color=Cyan;        }
@@ -129,14 +125,14 @@ namespace PenguinQuarry
         {
             const float padding=24;
             var panel=ui.Box(parent,left,top,width,80,Panel,"Frame");
-            panel.name="当前音乐";
+            panel.name="Now Playing";
             title=SongTitle(panel.transform,"",100,2,width-200,TextAnchor.MiddleCenter);
-            title.name="歌曲名称";
+            title.name="Track Title";
             title.rectTransform.sizeDelta=new Vector2(width-200,40);
             title.alignByGeometry=true;
             StretchWidth(title.rectTransform,100);
             var track=ui.Box(panel.transform,0,36,width,44,Clear);
-            track.name="播放进度";
+            track.name="Track Progress";
             track.raycastTarget=true;
             StretchWidth(track.rectTransform,0);
             StretchWidth(ui.Box(track.transform,padding,18,0,8,Ink).rectTransform,padding);
@@ -200,6 +196,7 @@ namespace PenguinQuarry
 
         void UpdateMusic()
         {
+            if(SortingSong) UpdateSongDrag(Time.unscaledDeltaTime);
             if(volumeSaveAt>0 && Time.unscaledTime>=volumeSaveAt)
             {
                 volumeSaveAt=0;
@@ -235,7 +232,7 @@ namespace PenguinQuarry
             ui.Label(panel,bgm?"音乐":"音效",34,y,104,64,24,White);
             var value=ui.Label(panel,"",520,y,108,64,23,Gold);
             var mute=ui.Box(panel,132,y,52,64,Clear);
-            mute.name=bgm?"音乐扬声器":"音效扬声器";
+            mute.name=bgm?"Music Speaker":"Effects Speaker";
             var speaker=ui.Box(mute.transform,10,16,32,32,White);
             var refresh=VolumeTrack(panel,188,y,326,64,value,bgm,speaker);
             Bind(mute,()=>{
@@ -259,7 +256,7 @@ namespace PenguinQuarry
             const float radius=14;
             int center=height/2;
             var track=ui.Box(panel,x,y,width,height,Clear);
-            track.name=bgm?"音乐滑块":"音效滑块";
+            track.name=bgm?"Music Slider":"Effects Slider";
             track.raycastTarget=true;
             if(stretch) StretchWidth(track.rectTransform,70);
             StretchWidth(ui.Box(track.transform,radius,center-6,0,12,Ink).rectTransform,radius);
@@ -296,9 +293,9 @@ namespace PenguinQuarry
 
         void MakeBoxPlayer(RectTransform panel)
         {
-            var player=Area(panel,"播放器",PlayerMargin,ListTop+ListHeight+14,PlayerWidth,148);
+            var player=Area(panel,"Music Player",PlayerMargin,ListTop+ListHeight+14,PlayerWidth,148);
             player.localScale=Vector3.one*((panel.rect.width-2*PlayerMargin)/PlayerWidth);
-            var controls=Area(player,"播放控制",0,0,PlayerWidth,58);
+            var controls=Area(player,"Playback Controls",0,0,PlayerWidth,58);
             boxVolume=PlayerControls(controls,out boxPlay,out boxMode);
             boxProgress=Timeline(player,0,68,PlayerWidth,out nowPlaying);
         }
@@ -328,14 +325,16 @@ namespace PenguinQuarry
             var view=ui.Box(panel,30,ListTop,680,ListHeight,Ink);
             view.raycastTarget=true;
             view.gameObject.AddComponent<RectMask2D>();
-            songScroll=view.gameObject.AddComponent<ScrollRect>();
+            songScroll=view.gameObject.AddComponent<QuarryListScroll>();
             songScroll.viewport=view.rectTransform;
             songScroll.content=list=Area(view.transform,"Playlist",0,0,680,ListHeight);
             songScroll.horizontal=false;
             songScroll.movementType=ScrollRect.MovementType.Clamped;
             songScroll.scrollSensitivity=44;
+            view.gameObject.AddComponent<QuarryListWheel>();
             var rail=ui.Box(panel,670,ListTop,40,ListHeight,Clear);
             rail.raycastTarget=true;
+            rail.gameObject.AddComponent<QuarryListWheel>().forwardTo=songScroll;
             ui.Box(rail.transform,18,0,4,ListHeight,Ink);
             // The entire transparent handle is draggable, but only its centre stripe is drawn.
             var thumb=Area(rail.transform,"Handle",0,0,0,0);
@@ -354,10 +353,16 @@ namespace PenguinQuarry
             emptySongs=null;
             songWidth=0;
             var scroll=songScroll;
-            scroll.onValueChanged.AddListener(_=>{ if(scroll==songScroll) LayoutSongs(); });
+            scroll.onValueChanged.AddListener(_=>{
+                if(scroll!=songScroll) return;
+                lastTapId=null;
+                LayoutSongs();
+            });
             Songs();
             float offset=music.Index*SongStride+41-songScroll.viewport.rect.height*.5f;
-            list.anchoredPosition=Vector2.up*Mathf.Clamp(offset,0,list.rect.height-songScroll.viewport.rect.height);
+            float range=Mathf.Max(0,list.rect.height-songScroll.viewport.rect.height);
+            list.anchoredPosition=Vector2.up*Mathf.Clamp(offset,0,range);
+            if(range>0) songBar.SetValueWithoutNotify(1-list.anchoredPosition.y/range);
             LayoutSongs();
             UpdateMusic();
         }
@@ -485,12 +490,28 @@ namespace PenguinQuarry
             if(draggedSong!=null) draggedSong.rect.SetAsLastSibling();
         }
 
+        // Keep scrolling even when the pointer rests against the viewport edge.
+        void UpdateSongDrag(float dt)
+        {
+            const float edge=SongStride*.75f;
+            float direction=Mathf.Clamp((songPointerY-Mathf.Clamp(songPointerY,edge,ListHeight-edge))/edge,-1,1);
+            songScroll.StopMovement();
+            float offset=Mathf.Clamp(list.anchoredPosition.y+direction*SongStride*8*dt,0,list.rect.height-ListHeight);
+            list.anchoredPosition=Vector2.up*offset;
+            // The grab point stays fixed in viewport space while the content scrolls below it.
+            float y=Mathf.Clamp(offset+songPointerY-songGrabY,6,6+(music.tracks.Count-1)*SongStride);
+            draggedSong.rect.anchoredPosition=new Vector2(6,-y);
+            int target=Mathf.Clamp(Mathf.FloorToInt((y-6)/SongStride+.5f),0,music.tracks.Count-1);
+            if(target!=dropSlot) { dropSlot=target; LayoutSongs(); }
+        }
+
         SongRow MakeSongRow()
         {
             int w=songWidth;
             var row=new SongRow();
             songRows.Add(row);
             row.button=Button(list,6,6,w-12,70,Blue,()=>{
+                if(SortingSong) return;
                 sound.Toggle();
                 float now=Time.unscaledTime;
                 if(lastTapId==row.track.id && now-lastTapAt<.4f)
@@ -501,37 +522,37 @@ namespace PenguinQuarry
                 else { lastTapId=row.track.id; lastTapAt=now; }
             });
             var rect=row.rect=(RectTransform)row.button.transform;
-            for(int line=0;line<3;line++) ui.Box(rect,23,23+line*9,36,4,Cyan);
+            // Only the grip owns reordering. Drags on the title or delete button bubble to the list.
+            var grip=ui.Box(rect,0,0,80,70,Clear);
+            grip.raycastTarget=true;
+            for(int line=0;line<3;line++) ui.Box(grip.transform,23,23+line*9,36,4,Cyan);
             row.number=ui.Label(rect,"",80,0,52,66,20,Pale);
             row.title=SongTitle(rect,"",148,0,w-240,TextAnchor.MiddleLeft);
-            var remove=Button(rect,w-86,4,66,60,Panel,()=>{ sound.Slide(); music.Remove(row.track); });
+            var remove=Button(rect,w-86,4,66,60,Panel,()=>{ if(SortingSong) return; sound.Slide(); music.Remove(row.track); });
             row.remove=(RectTransform)remove.transform;
             ui.Box(remove.transform,17,12,32,32,Hex("FF7775"),"Trash");
-            var drag=rect.gameObject.AddComponent<MusicDrag>();
-            drag.space=list;
+            var drag=grip.gameObject.AddComponent<MusicDrag>();
+            drag.space=songScroll.viewport;
             drag.move=p=>{
                 if(draggedSong!=null && draggedSong!=row) return;
                 if(draggedSong==null)
                 {
                     draggedSong=row;
+                    songGrabY=drag.grabY;
                     row.slide?.Kill();
                     row.slot=-2;
                     dropSlot=-1;
                     lastTapId=null;
                     row.button.Paint(Steel);
                 }
-                songScroll.StopMovement();
-                float y=Mathf.Clamp(-p.y-35,6,6+(music.tracks.Count-1)*SongStride);
-                rect.anchoredPosition=new Vector2(6,-y);
-                int target=Mathf.RoundToInt((y-6)/SongStride);
-                if(target!=dropSlot) { dropSlot=target; LayoutSongs(); }
-                float scroll=list.anchoredPosition.y;
-                list.anchoredPosition=Vector2.up*Mathf.Clamp(scroll+Mathf.Clamp(y-scroll-Mathf.Clamp(y-scroll,12,ListHeight-SongStride-6),-12,12),0,list.sizeDelta.y-ListHeight);
+                songPointerY=-p.y;
+                UpdateSongDrag(0);
             };
             drag.finish=()=>{
                 if(draggedSong!=row) return;
                 draggedSong=null;
                 int from=music.tracks.IndexOf(row.track);
+                if(from<0 || dropSlot<0 || dropSlot>=music.tracks.Count) { Songs(); return; }
                 if(from==dropSlot) LayoutSongs();
                 else { music.Move(from,dropSlot); sound.Toggle(); }
             };
@@ -557,23 +578,46 @@ namespace PenguinQuarry
         }
     }
 
-    sealed class MusicDrag : MonoBehaviour,IPointerDownHandler,IDragHandler,IPointerUpHandler
+    sealed class MusicDrag : MonoBehaviour,IPointerDownHandler,IDragHandler,IPointerUpHandler,IInitializePotentialDragHandler
     {
         public RectTransform space;
         public Action<Vector2> move;
         public Action finish;
+        public float grabY { get; private set; }
+        int pointerId;
         bool pressed, moved;
+        public void OnInitializePotentialDrag(PointerEventData e)
+        {
+            if(!space || e.button!=PointerEventData.InputButton.Left) return;
+            var scroll=space.GetComponentInParent<QuarryListScroll>();
+            if(!scroll || scroll.velocity.y==0) return;
+            // Catch a moving playlist instead of picking up a song for reordering.
+            pressed=false;
+            e.pointerDrag=scroll.gameObject;
+            scroll.OnInitializePotentialDrag(e);
+        }
+
         public void OnPointerDown(PointerEventData e)
         {
             if(e.button!=PointerEventData.InputButton.Left) return;
+            if(space)
+            {
+                e.eligibleForClick=false;
+                if(pressed) return;
+                pointerId=e.pointerId;
+                RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)transform,
+                    e.position,e.pressEventCamera,out var grab);
+                grabY=-grab.y;
+            }
             pressed=true;
             moved=false;
-            // Sliders respond immediately. A song stays clickable until the drag threshold.
+            // Sliders respond immediately. The reorder grip waits for the drag threshold.
             if(!space) OnDrag(e);
         }
         public void OnDrag(PointerEventData e)
         {
             if(!pressed || e.button!=PointerEventData.InputButton.Left) return;
+            if(space && e.pointerId!=pointerId) return;
             if(space) e.eligibleForClick=false;
             moved=true;
             if(RectTransformUtility.ScreenPointToLocalPointInRectangle(space?space:(RectTransform)transform,
@@ -582,6 +626,9 @@ namespace PenguinQuarry
         public void OnPointerUp(PointerEventData e)
         {
             if(!pressed || e.button!=PointerEventData.InputButton.Left) return;
+            if(space && e.pointerId!=pointerId) return;
+            // Release can arrive at a different position from the final drag event.
+            if(space && moved) OnDrag(e);
             pressed=false;
             if(moved) finish();
         }

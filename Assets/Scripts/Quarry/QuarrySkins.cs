@@ -18,17 +18,19 @@ namespace PenguinQuarry
 
         void Skins(bool tap=true)
         {
+            float offset=tap ? 0 : ListOffset();
             var p=Open("自定义",756,692,tap);
             skinDialog=dialog;
             skinHint=ui.Label(p,"PNG / JPG / JPEG   ·   最大 8 MB，长宽不超过 4096",10,76,736,42,20,Pale);
+            var list=PanelList(p,"Skins",24,126,708,537,SkinDisplayOrder.Length*137-11,offset);
             for(int i=0;i<SkinDisplayOrder.Length;i++)
             {
                 int slot=SkinDisplayOrder[i];
-                var row=ui.Box(p,24,126+i*137,708,126,Ink,"Frame").rectTransform;
+                var row=ui.Box(list,0,i*137,708,126,Ink,"Frame").rectTransform;
                 var image=skins[slot];
                 if(!image && slot==0)
                 {
-                    var g=Area(row,"吉他",24,63,154,68);
+                    var g=Area(row,"Guitar",24,63,154,68);
                     g.pivot=new Vector2(0,.5f);
                     g.gameObject.AddComponent<QuarryGuitar>().raycastTarget=false;
                 }

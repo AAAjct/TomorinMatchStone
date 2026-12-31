@@ -43,9 +43,10 @@ namespace PenguinQuarry
                 if(!scene.isLoaded || PrefabStageUtility.GetCurrentPrefabStage()!=null) return;
                 foreach(var obj in scene.GetRootGameObjects())
                 {
-                    if(!obj.TryGetComponent<QuarryGame>(out var game) || !game.isActiveAndEnabled || !game.canvas) continue;
+                    var game=obj.GetComponentInChildren<QuarryGame>();
+                    if(!game || !game.isActiveAndEnabled || !game.canvas) continue;
                     preview=game;
-                    game.run=QuarrySave.ReadRun(out _);
+                    game.run=QuarrySave.ReadRun();
                     game.music=QuarryMusic.ReadPlaylist();
                     game.BuildInterface();
                     game.LayoutPreview();

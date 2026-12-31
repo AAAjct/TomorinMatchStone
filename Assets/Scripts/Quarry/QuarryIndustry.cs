@@ -11,8 +11,7 @@ namespace PenguinQuarry
         public bool autoRecruit;
         public double fraction, balanceCarry, totalCarry;
         // Legacy facilities retain their base production until the next rebirth.
-        public int[] plants;
-        public double research, legacyRate;
+        public double legacyRate;
 
         // Preserve small integer payouts even when the high part is above 2^53.
         static void Add(ref double value,ref double carry,double delta)
@@ -30,27 +29,6 @@ namespace PenguinQuarry
         }
 
         public bool CanPay(double amount) => amount<stones || (amount==stones && balanceCarry>=0);
-
-        void MigrateBands()
-        {
-            if(members?.Length!=Bands.Length*BandSize) Array.Resize(ref members,Bands.Length*BandSize);
-            band=Math.Clamp(band,0,Bands.Length-1);
-            if(plants==null || plants.Length==0) return;
-            Array.Resize(ref plants,8);
-            double[] output={.25,2,18,180,2500,38000,56e4,8e6};
-            for(int i=0;i<plants.Length;i++)
-            {
-                int n=plants[i];
-                double mult=n<10?1:n<25?2:n<50?4:n<100?12:60*Math.Pow(2,n/100-1);
-                if(i==1) mult*=(levels[Refill]>=5?1.2:1)*(1+.1*Math.Min(5,plants[2]/5));
-                if(i==2 && levels[Brain]>=5) mult*=1.2;
-                if(i==3 && levels[Cup]>=3) mult*=1.25;
-                if(i<7 && research>=7*(45*60+23.25*3600*.25))
-                    mult*=1+.05*Math.Min(20,plants[i+1]);
-                legacyRate+=n*output[i]*mult;
-            }
-            plants=null;
-        }
 
         // Every ten copies raises the next unit price by one crystal.
         static long RecruitmentTotal(long n) => (n/10)*(n/10+1)*5+n%10*(n/10+1);
@@ -166,6 +144,9 @@ namespace PenguinQuarry
             // Each member produces 5% of steady pick throughput. No timed procs or IdleRate simulation.
             double basis=DepthScale*Math.Pow(Stat(0),.14)*BaseTapRate();
             double rate=legacyRate+.05*count*basis;
+            if(Claimed(RecruitTask)) rate*=1.5;
+            if(Claimed(RosterTask)) rate*=2;
+            if(Claimed(MasterTask)) rate*=1.4;
             return rate*(1+.01*(GlobalBonus+SharedPercent(count)+Perk(7)+Perk(13)+Perk(24)));
         }
 

@@ -43,6 +43,18 @@ mergeInto(LibraryManager.library, {
                 if(session) session.playbackState=audio.paused?"paused":"playing";
             }
             var pending=0, blocked=false;
+            var progressKey="Quarry.Music.v1:"+location.pathname, lastSave=0;
+            function checkpoint() {
+                if(!url || failed || blocked || audio.ended || !Number.isFinite(audio.duration) || !audio.duration) return;
+                try {
+                    localStorage.setItem(progressKey,JSON.stringify({id:id,playing:!audio.paused,
+                        position:pending||audio.currentTime,duration:audio.duration}));
+                    lastSave=Date.now();
+                } catch(e) {}
+            }
+            audio.ontimeupdate=function(){if(!audio.paused && Date.now()-lastSave>=10000) checkpoint();};
+            window.addEventListener("pagehide",checkpoint);
+            document.addEventListener("visibilitychange",checkpoint);
             function unlock() {
                 if(blocked) { blocked=false; start(serial); }
             }
@@ -57,7 +69,7 @@ mergeInto(LibraryManager.library, {
                 notify();
             }
             audio.onloadedmetadata=function(){if(pending>0) seek(pending); notify();};
-            audio.onseeked=notify;
+            audio.onseeked=function(){notify(); checkpoint();};
             function stop() {
                 blocked=false;
                 pending=0;
@@ -116,7 +128,7 @@ mergeInto(LibraryManager.library, {
                 else play(id);
             }
             function pause() { blocked=false; serial++; audio.pause(); notify(); }
-            audio.onpause=audio.onplaying=notify;
+            audio.onpause=audio.onplaying=function(){notify(); checkpoint();};
             audio.onerror=error;
             audio.onended=function(){
                 if(!queue.length) return;
@@ -216,8 +228,14 @@ mergeInto(LibraryManager.library, {
                         case "play": play(arg); break;
                         case "resume": if(arg===id) resume(); else play(arg); break;
                         case "pause": pause(); break;
-                        case "stop": stop(); break;
+                        case "stop":
+                            stop();
+                            try { localStorage.removeItem(progressKey); } catch(e) {}
+                            break;
                         case "quit":
+                            checkpoint();
+                            window.removeEventListener("pagehide",checkpoint);
+                            document.removeEventListener("visibilitychange",checkpoint);
                             document.removeEventListener("pointerup",unlock,true);
                             document.removeEventListener("keydown",unlock,true);
                             stop();
@@ -247,6 +265,15 @@ mergeInto(LibraryManager.library, {
                 }
             };
         } else Module["quarryMusic"].send(action,data);
+    },
+    QuarryMusicProgress: function() {
+        try {
+            var json=localStorage.getItem("Quarry.Music.v1:"+location.pathname);
+            if(!json) return 0;
+            var n=lengthBytesUTF8(json)+1, ptr=_malloc(n);
+            stringToUTF8(json,ptr,n);
+            return ptr;
+        } catch(e) { return 0; }
     },
     QuarryMusicPoll: function() {
         return Module["quarryMusic"].poll();

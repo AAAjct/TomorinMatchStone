@@ -88,20 +88,46 @@ namespace PenguinQuarry
         public static QuarryMusic ReadPlaylist()
         {
             var box=new QuarryMusic();
-            JsonUtility.FromJsonOverwrite(QuarrySave.Read(Key),box);
+            string json=QuarrySave.Read(Key);
+            if(json!=null) JsonUtility.FromJsonOverwrite(json,box);
             box.tracks.RemoveAll(t=>t.id=="builtin");
             box.order.Remove("builtin");
             return box;
         }
 
-        public static QuarryMusic Load(QuarryGame game,bool legacyMute)
+        public static QuarryMusic Load(QuarryGame game)
         {
             var box=ReadPlaylist();
             box.Init(game);
-            if(legacyMute) box.volume=box.effects=0;
+#if !UNITY_EDITOR && (UNITY_ANDROID || UNITY_WEBGL || UNITY_STANDALONE)
+            box.ReadProgress();
+#endif
             box.Restore();
             return box;
         }
+
+#if !UNITY_EDITOR && (UNITY_ANDROID || UNITY_WEBGL || UNITY_STANDALONE)
+        void ReadProgress()
+        {
+#if UNITY_ANDROID
+            string json=bridge.CallStatic<string>("progress");
+#elif UNITY_WEBGL
+            string json=QuarryMusicProgress();
+#else
+            string json=PlayerPrefs.GetString(ProgressKey);
+#endif
+            if(string.IsNullOrEmpty(json)) return;
+            State state;
+            try { state=JsonUtility.FromJson<State>(json); }
+            catch(ArgumentException) { return; }
+            if(state==null || !(state.duration>0 && state.position>=0 && state.position<state.duration)
+                || !tracks.Exists(t=>t.id==state.id)) return;
+            current=state.id;
+            position=state.position;
+            duration=state.duration;
+            paused=!state.playing;
+        }
+#endif
 
         void Restore()
         {
@@ -111,7 +137,7 @@ namespace PenguinQuarry
                 position=duration=0;
             }
             if(tracks.Count==0) paused=true;
-            Sync();
+            Sync(persist:false);
             playing=failed=false;
             deferred=paused;
             if(!paused) StartCurrent();
@@ -309,12 +335,34 @@ namespace PenguinQuarry
             StringComparer.Ordinal;
 #endif
 
-        public void Save(bool flush=true) => QuarrySave.Write(Key,JsonUtility.ToJson(this),flush);
-        void Sync()
+        public void Save(bool flush=true)
+        {
+            QuarrySave.Write(Key,JsonUtility.ToJson(this),flush);
+#if UNITY_STANDALONE && !UNITY_EDITOR
+            if(flush) SaveProgress();
+#endif
+        }
+
+#if UNITY_STANDALONE && !UNITY_EDITOR
+        const string ProgressKey="Quarry.Music.Progress.v1";
+        float nextProgress;
+        internal void SaveProgress()
+        {
+            nextProgress=Time.unscaledTime+10f;
+            if(duration>0 && !string.IsNullOrEmpty(current))
+                PlayerPrefs.SetString(ProgressKey,JsonUtility.ToJson(new State {
+                    id=current, position=position, duration=duration, playing=!paused
+                }));
+            else if(PlayerPrefs.HasKey(ProgressKey)) PlayerPrefs.DeleteKey(ProgressKey);
+            else return;
+            PlayerPrefs.Save();
+        }
+#endif
+        void Sync(bool persist=true)
         {
             if(mode==2 && tracks.Count>0 && !ValidOrder(order)) Shuffle(true);
             string json=JsonUtility.ToJson(this);
-            QuarrySave.Write(Key,json);
+            if(persist) QuarrySave.Write(Key,json);
             Send("queue",json);
             ApplyVolume();
         }
@@ -375,6 +423,9 @@ namespace PenguinQuarry
             if(duration<=0) return;
             position=Mathf.Clamp(fraction*duration,0,Mathf.Max(0,duration-.05f));
             if(!deferred) Send("seek",position.ToString(System.Globalization.CultureInfo.InvariantCulture));
+#if (UNITY_ANDROID || UNITY_WEBGL) && !UNITY_EDITOR
+            else Send("stop",""); // Discard the old native checkpoint after a paused seek.
+#endif
             Save();
         }
 
@@ -534,10 +585,12 @@ namespace PenguinQuarry
         }
         void Send(string action,string data) => bridge.CallStatic("send",action,data);
         string Poll() => bridge.CallStatic<string>("poll");
+        internal void SaveProgress() => Send("checkpoint","");
         public void Dispose() { Send("quit",""); bridge.Dispose(); }
 #else
         [DllImport("__Internal",EntryPoint="QuarryMusicSend")] static extern void Send(string action,string data);
         [DllImport("__Internal",EntryPoint="QuarryMusicPoll")] static extern string Poll();
+        [DllImport("__Internal")] static extern string QuarryMusicProgress();
         void Init(QuarryGame game) => Send("init","");
         public void Dispose() => Send("quit","");
 #endif
@@ -591,6 +644,9 @@ namespace PenguinQuarry
         public void Tick()
         {
             MonitorCurrent();
+#if UNITY_STANDALONE && !UNITY_EDITOR
+            if(playing && started && Time.unscaledTime>=nextProgress) SaveProgress();
+#endif
 #if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
             if(native)
             {
@@ -707,6 +763,17 @@ namespace PenguinQuarry
             StartClip(external);
         }
 #if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+#if UNITY_EDITOR_WIN
+        // The native player outlives Play Mode. Keep the saved pause and resume state intact.
+        internal void CloseEditorPlayback()
+        {
+            if(!native) return;
+            if(started && BoxState(out float elapsed,out _)==1 && elapsed>0)
+                position=elapsed;
+            BoxControl(Control.Close,0);
+            native=false;
+        }
+#endif
         bool native,picking;
         internal bool PickingMusic => picking && !ImagePickerBusy;
         float nextCheck;

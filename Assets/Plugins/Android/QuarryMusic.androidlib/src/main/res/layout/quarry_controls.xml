@@ -1,0 +1,20 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="48dp"
+    android:orientation="horizontal" android:gravity="center"
+    android:layoutDirection="ltr" android:background="@android:color/transparent">
+    <ImageView android:id="@+id/quarry_prev"
+        android:layout_width="52dp" android:layout_height="match_parent"
+        android:background="@drawable/quarry_skip_disc" android:padding="15dp" android:tint="#263E4B"
+        android:scaleType="fitCenter" android:src="@drawable/quarry_previous"
+        android:contentDescription="上一首" />
+    <ImageView android:id="@+id/quarry_toggle"
+        android:layout_width="52dp" android:layout_height="match_parent"
+        android:background="@drawable/quarry_primary_disc" android:padding="13dp" android:tint="#172E39"
+        android:scaleType="fitCenter" android:src="@drawable/quarry_play"
+        android:contentDescription="播放" />
+    <ImageView android:id="@+id/quarry_next"
+        android:layout_width="52dp" android:layout_height="match_parent"
+        android:background="@drawable/quarry_skip_disc" android:padding="15dp" android:tint="#263E4B"
+        android:scaleType="fitCenter" android:src="@drawable/quarry_next"
+        android:contentDescription="下一首" />
+</LinearLayout>

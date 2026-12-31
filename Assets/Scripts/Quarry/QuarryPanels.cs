@@ -101,29 +101,29 @@ namespace PenguinQuarry
         void MakeShop()
         {
             quantity=run.autoUpgrade?1:0;
-            shop = Area(root,"工具升级",0,0,Side,900);
+            shop = Area(root,"Tool Shop",0,0,Side,900);
             // Do not rebuild the store rows with every flying chip.
             var shopCanvas=shop.gameObject.AddComponent<Canvas>();
             shopCanvas.overridePixelPerfect=true;
             shopCanvas.pixelPerfect=true;
             shop.gameObject.AddComponent<UnityEngine.UI.GraphicRaycaster>();
             var background=ui.Box(shop,0,0,0,0,Paper).rectTransform;
-            background.name="商店底板";
+            background.name="Shop Background";
             background.anchorMin=Vector2.zero;
             background.anchorMax=Vector2.one;
             var band=ui.Box(shop,0,0,0,98,Panel).rectTransform;
-            band.name="标题底板";
+            band.name="Header Background";
             band.anchorMax=Vector2.one;
             var seam=ui.Box(shop,0,94,0,5,Gold).rectTransform;
-            seam.name="顶部分隔线";
+            seam.name="Top Divider";
             seam.anchorMax=Vector2.one;
             shopBorder=ui.Box(shop,0,0,12,900,Ink).rectTransform;
-            shopBorder.name="商店边框";
+            shopBorder.name="Shop Border";
             var trim=ui.Box(shopBorder,3,0,4,0,Hex("C59456")).rectTransform;
             trim.anchorMin=Vector2.zero;
             trim=ui.Box(shopBorder,7,0,2,0,Hex("805B46")).rectTransform;
             trim.anchorMin=Vector2.zero;
-            shopHeader=Area(shop,"购买数量",0,0,Side,104);
+            shopHeader=Area(shop,"Purchase Quantity",0,0,Side,104);
 
             workshopSheet=Resources.Load<Texture2D>("QuarryWorkshop");
             var shopIcons=Resources.Load<Texture2D>("QuarryShop");
@@ -144,7 +144,7 @@ namespace PenguinQuarry
                     sound.Tap();
                     SelectQuantity(value);
                 });
-                buy.name="购买 · "+caption;
+                buy.name="Quantity "+(slot+1);
                 quantityLabels[slot]=ui.Label(buy.transform,caption,0,-2,152,66,value==AutoQuantity?22:25,White);
                 buy.press=()=>{ pressedQuantity=slot; PaintQuantity(slot); };
                 buy.release=_=>
@@ -160,7 +160,7 @@ namespace PenguinQuarry
                 var frame = ui.Box(shop,20,0,472,108,Paper);
                 frame.raycastTarget = true;
                 var row = rows[i] = frame.rectTransform;
-                row.name="升级 · "+Tools[i];
+                row.name="Tool "+(i+1);
                 ui.Box(row,0,106,472,2,Rule);
                 if(i==0) ui.Art(row,Resources.Load<Texture2D>("QuarryGesture"),2,17,72,72);
                 else ShopIcon(row,i,2,17,72);
@@ -176,23 +176,23 @@ namespace PenguinQuarry
                     increments[i].verticalOverflow=VerticalWrapMode.Truncate;
                 }
                 if (i==Cup) cupStatus=hint;
-                levels[i].name="等级";
-                increments[i].name="升级增益";
-                hint.name="效果说明";
+                levels[i].name="Level";
+                increments[i].name="Upgrade Gain";
+                hint.name="Effect Description";
                 upgrades[i] = Button(row,304,10,168,86,Unavailable,() => Purchase(i));
                 var tag = upgrades[i].transform;
-                tag.name="购买升级";
+                tag.name="Upgrade Button";
                 arrows[i] = ShopIcon(tag,7,14,13,22);
                 arrows[i].color=Gold;
                 amounts[i] = ui.Label(tag,"",12,5,144,37,23,Print);
                 priceIcons[i] = ShopIcon(tag,6,14,42,34);
                 prices[i] = ui.Label(tag,"",48,39,111,40,22,Print);
-                amounts[i].name="可买数量";
-                prices[i].name="价格";
+                amounts[i].name="Available Quantity";
+                prices[i].name="Price";
             }
             layerNotice=ui.Label(world,"",0,0,460,48,24,Cyan,TextAnchor.MiddleCenter);
             Pivot(layerNotice.rectTransform,.5f,.5f);
-            layerNotice.name="突破提示";
+            layerNotice.name="Breakthrough Notice";
             layerNotice.enabled=false;
         }
 
@@ -207,10 +207,10 @@ namespace PenguinQuarry
             var background=ui.Box(root,0,0,88,900,Panel);
             background.raycastTarget=true;
             navigation=background.rectTransform;
-            navigation.name="左侧导航";
+            navigation.name="Navigation";
             navigation.gameObject.AddComponent<RectMask2D>();
             var edge=ui.Box(navigation,0,0,3,0,Hex("C59456")).rectTransform;
-            edge.name="导航边线";
+            edge.name="Navigation Border";
             edge.anchorMin=Vector2.right;
             edge.anchorMax=edge.pivot=Vector2.one;
 
@@ -231,36 +231,36 @@ namespace PenguinQuarry
                 return row;
             }
 
-            Entry("展开与收起",() =>
+            Entry("Toggle Navigation",() =>
             {
                 navigationOpen=!navigationOpen;
                 sound.Tap();
             },0);
-            var talent=Entry("天赋树",TalentsPanel,0,ui.itemIcons);
+            var talent=Entry("Talent Tree",TalentsPanel,0,ui.itemIcons);
             talentButton=talent.GetComponent<QuarryButton>();
             crystalIcon=(RectTransform)talent.GetChild(0);
             Pivot(crystalIcon,.5f,.5f);
             var talentLabel=ui.Label(talent,"天赋树",78,0,150,72,25,White,TextAnchor.MiddleLeft);
             pointCount=ui.Label(talent,"",10,-6,58,18,18,Gold,TextAnchor.MiddleRight);
             OutlineText(pointCount);
-            var plants=Entry("招募",IndustryPanel,0,Resources.Load<Texture2D>("BandArt/RecruitIcon"),60);
+            var plants=Entry("Recruitment",IndustryPanel,0,Resources.Load<Texture2D>("BandArt/RecruitIcon"),60);
             var facilityLabel=ui.Label(plants,"招募",78,0,150,72,25,White,TextAnchor.MiddleLeft);
-            var rebirth=Entry("转生",RebirthPanel,1,ui.itemIcons);
+            var rebirth=Entry("Rebirth",RebirthPanel,1,ui.itemIcons);
             var rebirthLabel=ui.Label(rebirth,"转生",78,0,150,72,24,White,TextAnchor.MiddleLeft);
             rebirthDot=ui.Box(rebirth,48,9,16,16,Hex("FF454D"),"Shadow");
             rebirthDot.raycastTarget=false;
             rebirthDot.enabled=run.RebirthGain>0;
-            var musicRow=Entry("音乐盒",MusicBox,4);
+            var musicRow=Entry("Music Box",MusicBox,4);
             var musicLabel=ui.Label(musicRow,"音乐盒",78,0,150,72,25,White,TextAnchor.MiddleLeft);
-            Text Extra(string title,Action click,int slot) =>
-                ui.Label(Entry(title,click,slot,extraIcons),title,78,0,150,72,25,White,TextAnchor.MiddleLeft);
-            var awards=Extra("成就",()=>Goals(false),1);
-            challengeLabel=Extra("挑战",()=>Goals(true),2);
+            Text Extra(string name,string title,Action click,int slot) =>
+                ui.Label(Entry(name,click,slot,extraIcons),title,78,0,150,72,25,White,TextAnchor.MiddleLeft);
+            var awards=Extra("Achievements","成就",()=>Goals(false),1);
+            challengeLabel=Extra("Challenges","挑战",()=>Goals(true),2);
             challengeDot=ui.Box(challengeLabel.transform.parent,48,9,16,16,Hex("FF454D"),"Shadow");
             challengeDot.raycastTarget=false;
             challengeDot.enabled=(run.challenges & ~run.claimed)!=0;
-            var skins=Extra("自定义",()=>Skins(),3);
-            var settings=Entry("设置",Settings,5);
+            var skins=Extra("Customization","自定义",()=>Skins(),3);
+            var settings=Entry("Settings",Settings,5);
             var settingsLabel=ui.Label(settings,"设置",78,0,150,72,25,White,TextAnchor.MiddleLeft);
             navigationLabels=new[]{talentLabel,facilityLabel,rebirthLabel,musicLabel,awards,challengeLabel,skins,settingsLabel};
             navigationRows=rows.ToArray();
@@ -356,7 +356,7 @@ namespace PenguinQuarry
 
         void MakeLuckHint(Transform panel)
         {
-            luckHint=Area(panel,"矿石掉率",144,285,468,292);
+            luckHint=Area(panel,"Ore Drop Rates",144,285,468,292);
             luckHint.localScale=Vector3.one*1.35f;
             ui.Box(luckHint,0,0,468,292,Panel,"Frame");
             ui.Label(luckHint,"大吉他",20,9,120,36,23,Gold,TextAnchor.MiddleLeft);
@@ -398,7 +398,7 @@ namespace PenguinQuarry
 
         void MakeToolHint(Transform panel)
         {
-            toolHint=Area(panel,"工具收益",106,285,524,290);
+            toolHint=Area(panel,"Tool Income",106,285,524,290);
             toolHint.localScale=Vector3.one*1.35f;
             ui.Box(toolHint,0,0,524,290,Panel,"Frame");
             toolTitle=ui.Label(toolHint,"",19,8,172,35,23,Gold,TextAnchor.MiddleLeft);
@@ -446,9 +446,9 @@ namespace PenguinQuarry
                 _=>"前 10 级每级提前 5 次保底，之后每级加 2% 多拿菇概率。"
             };
             Fit(toolAction,action,18,14);
-            void Row(int r,string name,double before,double after,string unit="")
+            void Row(int r,string name,double before,double after,string unit="",bool stones=false)
             {
-                string Format(double value) => (value<10000?value.ToString("0.##"):Number(value))+unit;
+                string Format(double value) => (value<10000?value.ToString("0.##"):stones ? run.StoneNumber(value) : Number(value))+unit;
                 toolCells[r,0].text=name;
                 Fit(toolCells[r,1],Format(before),18,12);
                 Fit(toolCells[r,2],count==0?"–":Format(after),18,12);
@@ -461,25 +461,25 @@ namespace PenguinQuarry
                 case Refill:
                     Row(0,"本层加成",run.RefillBonus,next.RefillBonus,"%");
                     Row(1,"每层增加",run.RefillPerLayer,next.RefillPerLayer,"%");
-                    Row(2,"满载产量",a.special,b.special);
+                    Row(2,"满载产量",a.special,b.special,stones:true);
                     break;
                 case Brain:
                     Row(0,"暴击概率",run.BrainChance,next.BrainChance,"%");
                     Row(1,"平均倍率",1+run.BrainChance*.01,1+next.BrainChance*.01,"倍");
-                    Row(2,"整排可得",a.special,b.special);
+                    Row(2,"整排可得",a.special,b.special,stones:true);
                     break;
                 case Cup:
                     Row(0,"灵感菇保底",CrystalLimit(run.levels[Cup]),CrystalLimit(next.levels[Cup]),"次");
                     Row(1,"多拿菇概率",run.CupChance,next.CupChance,"%");
-                    Row(2,"储备产量",a.stored,b.stored);
+                    Row(2,"储备产量",a.stored,b.stored,stones:true);
                     break;
                 default:
                     Row(0,id==Handle?"速度":"串力",run.Stat(id),next.Stat(id),id==Handle?"%":"");
                     Row(1,"每秒次数上限",run.TapRate(),next.TapRate());
-                    Row(2,id==Handle?"最快间隔":"重击可得",id==Handle?1000/run.TapRate():a.special,id==Handle?1000/next.TapRate():b.special,id==Handle?"ms":"");
+                    Row(2,id==Handle?"最快间隔":"重击可得",id==Handle?1000/run.TapRate():a.special,id==Handle?1000/next.TapRate():b.special,id==Handle?"ms":"",stones:id!=Handle);
                     break;
             }
-            Row(3,"下次平均可得",Math.Round(a.mean),Math.Round(b.mean));
+            Row(3,"下次平均可得",Math.Round(a.mean),Math.Round(b.mean),stones:true);
             Fit(toolNote,id==Brain ? "例：151% 必得 2 倍，另有 51% 机会拿 3 倍。" : id==Cup ? $"最多还需 {run.UntilCrystal} 次。每满 100% 多拿 1 个，不足部分按概率算。" : id==Refill ? "前 12 级提高每层加成。通常每 4 次配石另有满载奖励。" : "串力越大，再升级时多得的石头越少。平均数已算上不同矿石的差别。",16,13);
         }
 
@@ -538,7 +538,7 @@ namespace PenguinQuarry
                 if (max || Practice) Fit(status,max?"已满级":"试玩中",21,16);
                 else if (can) Fit(status,"可升 "+Number(count)+" 级",23,15);
                 else Fit(status,"升级费用",21,15);
-                if (!max) Fit(prices[i],Number(cost),22,15);
+                if (!max) Fit(prices[i],run.StoneNumber(cost),22,15);
                 prices[i].color = can ? White : Hex("51534E");
             }
             RefreshCrystals();
@@ -587,7 +587,51 @@ namespace PenguinQuarry
                 Toast(Tools[i] + "  +" + Number(amount) + " 级");
                 Refresh();
             }
-            else { sound.Tap(); Toast("还差 " + Number(run.Cost(i,amount)-run.stones) + " 块石头"); }
+            else { sound.Tap(); Toast("还差 " + run.StoneNumber(run.Cost(i,amount)-run.stones) + " 块石头"); }
+        }
+
+        float ListOffset()
+        {
+            var scroll=dialog ? dialog.GetComponentInChildren<ScrollRect>() : null;
+            return scroll ? scroll.content.anchoredPosition.y : 0;
+        }
+
+        RectTransform PanelList(Transform parent,string name,int x,int y,int w,int height,int contentHeight,
+            float offset=0,int railWidth=36)
+        {
+            // Even a list that fits needs a drag target to cancel button taps on swipes.
+            bool overflow=contentHeight>height;
+            var view=ui.Box(parent,x,y,w,height,overflow?Ink:Clear);
+            view.raycastTarget=true;
+            view.gameObject.AddComponent<RectMask2D>();
+            var scroll=view.gameObject.AddComponent<QuarryListScroll>();
+            scroll.viewport=view.rectTransform;
+            scroll.horizontal=false;
+            scroll.movementType=ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity=70;
+            view.gameObject.AddComponent<QuarryListWheel>();
+            offset=Mathf.Clamp(offset,0,Mathf.Max(0,contentHeight-height));
+            scroll.content=Area(view.transform,name,0,-offset,w,Mathf.Max(height,contentHeight));
+            if(!overflow) return scroll.content;
+
+            var rail=ui.Box(parent,x+w+6-railWidth/2,y,railWidth,height,Clear);
+            rail.raycastTarget=true;
+            rail.gameObject.AddComponent<QuarryListWheel>().forwardTo=scroll;
+            ui.Box(rail.transform,railWidth/2-2,0,4,height,Ink);
+            var thumb=Area(rail.transform,"Handle",0,0,0,0);
+            var stripe=ui.Box(thumb,0,0,8,0,Cyan).rectTransform;
+            stripe.anchorMin=new Vector2(.5f,0);
+            stripe.anchorMax=new Vector2(.5f,1);
+            stripe.pivot=new Vector2(.5f,1);
+            var bar=rail.gameObject.AddComponent<Scrollbar>();
+            bar.navigation=new Navigation { mode=Navigation.Mode.None };
+            bar.transition=Selectable.Transition.None;
+            bar.handleRect=thumb;
+            bar.direction=Scrollbar.Direction.BottomToTop;
+            bar.SetValueWithoutNotify(1-offset/(contentHeight-height));
+            scroll.verticalScrollbar=bar;
+            scroll.verticalScrollbarVisibility=ScrollRect.ScrollbarVisibility.AutoHide;
+            return scroll.content;
         }
 
         RectTransform Open(string title,float w,float h,bool playTap=true)
@@ -646,7 +690,9 @@ namespace PenguinQuarry
 
         void RebirthPanel()
         {
-            var panel=Open("转生",740,880,!dialog || dialog!=rebirthDialog);
+            bool refresh=dialog && dialog==rebirthDialog;
+            float offset=refresh ? ListOffset() : 0;
+            var panel=Open("转生",740,880,!refresh);
             rebirthDialog=dialog;
             Fit(ui.Label(panel,"",28,76,684,42,25,White),$"石头永久增产：{run.GlobalBonus}% → {run.Rebirth().GlobalBonus}%",25,18);
             Fit(ui.Label(panel,"",24,119,692,42,23,Green),RebirthPreview(),23,16);
@@ -662,10 +708,11 @@ namespace PenguinQuarry
                 $"深挖加成：现在转生 +{run.DepthGain(run.cleared)}%   过完第 {milestone} 层转生 +{run.DepthGain(milestone)}%",22,16);
             string[] effects={"每级多得 10% 石头","每级开局多 2 个灵感菇","每级升级工具少花 4% 石头",$"离线收益：平时的 {run.OfflinePercent:0.##}%"};
             var globalIcons=Resources.Load<Texture2D>("QuarryGlobal");
+            var globalList=PanelList(panel,"GlobalTalents",28,332,684,410,GlobalTalents.Length*104-6,offset);
             for(int i=0;i<GlobalTalents.Length;i++)
             {
                 int id=i, rank=run.globalRanks[id];
-                var row=ui.Box(panel,28,332+i*104,684,98,Paper,"Frame").transform;
+                var row=ui.Box(globalList,0,i*104,684,98,Paper,"Frame").transform;
                 if(id==1) ui.Item(row,MushroomUV,14,12,74);
                 else if(id==2) WorkshopIcon(row,12,14,12,74);
                 else ui.Art(row,globalIcons,14,12,74,74).uvRect=new Rect(id==0?0f:.5f,0,.5f,1);
@@ -708,11 +755,12 @@ namespace PenguinQuarry
                 var box=ui.Box(panel,x,230,404,370,Ink,"Frame").transform;
                 ui.Label(box,title,0,8,404,52,28,accent);
                 ui.Box(box,20,64,364,2,Blue);
+                var list=PanelList(box,"Changes",20,76,370,281,rows.Length*47-1,railWidth:16);
                 for(int i=0;i<rows.Length;i++)
                 {
-                    int y=76+i*47;
-                    ui.Box(box,20,y+19,8,8,accent);
-                    Fit(ui.Label(box,"",40,y,350,46,22,i==0?accent:White,TextAnchor.MiddleLeft),rows[i],22,17);
+                    int y=i*47;
+                    ui.Box(list,0,y+19,8,8,accent);
+                    Fit(ui.Label(list,"",20,y,350,46,22,i==0?accent:White,TextAnchor.MiddleLeft),rows[i],22,17);
                 }
             }
             Column(28,"本次重置",Hex("FFAB91"),
@@ -754,9 +802,47 @@ namespace PenguinQuarry
             Save();
         }
 
+        const string OrientationKey="Quarry.ScreenOrientation";
+        static bool MobileScreen => Application.platform==RuntimePlatform.Android ||
+                                    Application.platform==RuntimePlatform.IPhonePlayer;
+
+        static ScreenOrientation SavedOrientation =>
+            (ScreenOrientation)PlayerPrefs.GetInt(OrientationKey,(int)ScreenOrientation.AutoRotation);
+
+        void OrientationButtons(Transform panel)
+        {
+            var modes=new[] { ScreenOrientation.Portrait, ScreenOrientation.PortraitUpsideDown,
+                ScreenOrientation.LandscapeLeft, ScreenOrientation.LandscapeRight, ScreenOrientation.AutoRotation };
+            var names=new[] { "正竖屏", "反竖屏", "左横屏", "右横屏", "自动旋转" };
+            var labels=new Text[modes.Length];
+
+            void ShowMode(ScreenOrientation mode)
+            {
+                for(int i=0;i<modes.Length;i++)
+                    labels[i].color=modes[i]==mode ? Gold : White;
+            }
+
+            void SetMode(ScreenOrientation mode)
+            {
+                Screen.orientation=mode;
+                PlayerPrefs.SetInt(OrientationKey,(int)mode);
+                PlayerPrefs.Save();
+                ShowMode(mode);
+            }
+
+            for(int i=0;i<modes.Length;i++)
+            {
+                var mode=modes[i];
+                var button=Button(panel,34+i*120,377,112,58,Blue,()=>SetMode(mode));
+                labels[i]=ui.Label(button.transform,names[i],0,0,112,58,24,White);
+            }
+            ShowMode(SavedOrientation);
+        }
+
         void Settings()
         {
-            var panel = Open("设置",660,390);
+            int bottom=MobileScreen ? 447 : 377;
+            var panel = Open("设置",660,bottom+83);
             var toggle = Button(panel,100,90,460,58,Blue,null);
             ui.Box(toggle.transform,20,11,36,36,White);
             ui.Box(toggle.transform,23,14,30,30,Ink);
@@ -767,13 +853,23 @@ namespace PenguinQuarry
             autoMark.SetActive(run.autoMine);
             toggle.click=ToggleAutoMine;
             ui.Label(toggle.transform,"自动配石(W)",64,0,332,58,24,White);
-            VolumeBar(panel,159,true);
-            VolumeBar(panel,229,false);
-            ActionButton(panel,"重新开始",44,307,274,ConfirmRestart);
+            var units=Button(panel,100,159,460,58,Blue,null);
+            string UnitText() => run.scientificStones ? "石头单位：科学计数（1e8）" : "石头单位：常用（1亿）";
+            var unitLabel=ui.Label(units.transform,UnitText(),0,0,460,58,24,White);
+            units.click=()=>{
+                run.scientificStones=!run.scientificStones;
+                unitLabel.text=UnitText();
+                Refresh();
+                Save();
+            };
+            VolumeBar(panel,229,true);
+            VolumeBar(panel,299,false);
+            if(MobileScreen) OrientationButtons(panel);
+            ActionButton(panel,"重新开始",44,bottom,274,ConfirmRestart);
 #if UNITY_WEBGL && !UNITY_EDITOR
-            ActionButton(panel,"保存并返回",342,307,274,Close);
+            ActionButton(panel,"保存并返回",342,bottom,274,Close);
 #else
-            ActionButton(panel,"保存并退出",342,307,274,Quit);
+            ActionButton(panel,"保存并退出",342,bottom,274,Quit);
 #endif
         }
 
@@ -786,7 +882,7 @@ namespace PenguinQuarry
 
         void Restart()
         {
-            StartRun(new QuarryRun { autoMine=run.autoMine, economyVersion=3 });
+            StartRun(new QuarryRun { autoMine=run.autoMine, scientificStones=run.scientificStones });
         }
 
         void StartRun(QuarryRun next)

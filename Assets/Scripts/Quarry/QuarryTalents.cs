@@ -378,7 +378,7 @@ namespace PenguinQuarry
                 else if(selectedTalent==i && CanUpgradeTalent(i)) BuyTalent(i);
                 else ShowTalent(i);
             };
-            node.name=Caption(i);
+            node.name="Talent "+(i+1);
             ui.Box(node.transform,5,5,234,100,TalentFill(i),"Frame");
             ui.Box(node.transform,14,15,78,80,Color.Lerp(Ink,accent,.12f),"Frame");
             TalentIcon(node.transform,i,20,21,68);
@@ -678,14 +678,14 @@ namespace PenguinQuarry
 
             if(oldStones.HasValue)
             {
-                string amount=Number(oldStones.Value)+"块";
+                string amount=run.StoneNumber(oldStones.Value)+"块";
                 if(newStones.HasValue)
                 {
                     // Subtract before formatting: the displayed 万/亿 values are abbreviated.
                     double change=newStones.Value-oldStones.Value;
-                    string delta=id==12 && change<0?"少花"+Number(-change):
-                        (change>=0?"+":"-")+Number(System.Math.Abs(change));
-                    string result=Number(newStones.Value)+"块 ("+delta+"块)";
+                    string delta=id==12 && change<0?"少花"+run.StoneNumber(-change):
+                        (change>=0?"+":"-")+run.StoneNumber(System.Math.Abs(change));
+                    string result=run.StoneNumber(newStones.Value)+"块 ("+delta+"块)";
                     amount+=" → "+(change<0 && id!=12?result:Gain(result));
                 }
                 else amount="现在 "+amount;

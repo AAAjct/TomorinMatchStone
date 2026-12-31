@@ -31,18 +31,18 @@ namespace PenguinQuarry
 
         void MakeImpact()
         {
-            ring=Area(world,"冲击波",0,0,640,640).gameObject.AddComponent<QuarryShockwave>();
+            ring=Area(world,"Shockwave",0,0,640,640).gameObject.AddComponent<QuarryShockwave>();
             Pivot(ring.rectTransform,.5f,.5f);
             ring.raycastTarget=false;
-            rubble=QuarryParticles.Create(world,"矿石碎片",flight.Length,ore);
-            headline=Area(world,"连击结算",343,245,492,112);
+            rubble=QuarryParticles.Create(world,"Ore Fragments",flight.Length,ore);
+            headline=Area(world,"Combo Summary",343,245,492,112);
             Pivot(headline,.5f,.5f);
             eventName=ui.Label(headline,"",0,0,492,45,27,White,TextAnchor.MiddleCenter);
             payout=ui.Label(headline,"",0,36,492,72,52,Gold,TextAnchor.MiddleCenter);
             Pivot(payout.rectTransform,.5f,.5f);
             hitSlot=0;
             rockRest=boulder.anchoredPosition;
-            hitSurface=Area(world,"采矿飘字",0,0,920,900);
+            hitSurface=Area(world,"Floating Rewards",0,0,920,900);
             for(int i=0;i<hitLabels.Length;i++) hitLabels[i]=ImpactLabel(hitSurface);
             OutlineText(eventName);
             OutlineText(payout);
@@ -91,7 +91,7 @@ namespace PenguinQuarry
             var label=hitLabels[i];
             Color ink=hit.crystal ? Gold : rare || hit.ore==1 ? OreColors[hit.ore] : burst || big ? Gold : White;
             label.fontSize=big ? 38 : 30;
-            label.text=(hit.crystal ? "+" : word+" +")+QuarryRun.Number(hit.Total);
+            label.text=(hit.crystal ? "+" : word+" +")+(hit.crystal ? QuarryRun.Number(hit.Total) : run.StoneNumber(hit.Total));
             FitLabel(label,211);
             label.enabled=true;
             var rt=label.rectTransform;
@@ -247,7 +247,7 @@ namespace PenguinQuarry
                 run.oreEcho ? "下次翻倍" : run.ironStreak>0 ? "铁矿 "+run.ironStreak+"/5" : "";
             eventName.fontSize=27;
             eventName.text=miningHits+" 连击    "+OreLabels[shownOre]+"    "+feature;
-            payout.text="+"+QuarryRun.Number(miningTotal);
+            payout.text="+"+run.StoneNumber(miningTotal);
             FitLabel(eventName,440);
             payout.fontSize=62;
             FitLabel(payout,300);

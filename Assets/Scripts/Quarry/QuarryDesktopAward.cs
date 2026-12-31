@@ -121,8 +121,8 @@ namespace PenguinQuarry
             byte[] RenderCard(RectTransform card)
             {
                 var parent=card.parent;
-                var holder=new GameObject("Award render",typeof(Canvas));
-                var camera=new GameObject("Award camera",typeof(Camera)).GetComponent<Camera>();
+                var holder=new GameObject("Award Canvas",typeof(Canvas)) { hideFlags=HideFlags.HideAndDontSave };
+                var camera=new GameObject("Award Camera",typeof(Camera)) { hideFlags=HideFlags.HideAndDontSave }.GetComponent<Camera>();
                 var rt=RenderTexture.GetTemporary(W,H,24);
                 var previous=RenderTexture.active;
                 var texture=new Texture2D(W,H,TextureFormat.RGBA32,false);

@@ -50,12 +50,54 @@ public class Picker extends Fragment {
 
     static void choose(Activity host,boolean album) {
         Picker picker=attach(host);
-        Intent intent=new Intent(album?Intent.ACTION_OPEN_DOCUMENT_TREE:Intent.ACTION_OPEN_DOCUMENT)
+        Intent intent=new Intent(album?Intent.ACTION_OPEN_DOCUMENT_TREE:Intent.ACTION_GET_CONTENT)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         if(!album) intent.addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*")
             .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
-        try { picker.startActivityForResult(intent,album?3:1); }
+        Intent chooser=Intent.createChooser(intent,album?"选择文件管理器导入文件夹":"选择文件管理器导入音乐");
+        if(!album) {
+            // Keep the document picker available alongside GET_CONTENT-only file managers.
+            Intent documents=new Intent(intent).setAction(Intent.ACTION_OPEN_DOCUMENT);
+            chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS,new Intent[]{documents});
+        }
+        try { picker.startActivityForResult(chooser,album?3:1); }
         catch(ActivityNotFoundException e) { PlayerService.report(null,true); }
+    }
+
+    private static File importDir(Context app) {
+        return new File(app.getNoBackupFilesDir(),"music-imports");
+    }
+
+    private static Uri keepTrack(Context app,Uri uri) throws IOException {
+        ContentResolver resolver=app.getContentResolver();
+        try {
+            resolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            return uri;
+        } catch(SecurityException temporary) {
+            // GET_CONTENT may grant access only until this activity closes.
+            File dir=importDir(app);
+            if(!dir.mkdirs() && !dir.isDirectory()) throw new IOException();
+            File dest=new File(dir,java.util.UUID.nameUUIDFromBytes(uri.toString()
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8))+".audio");
+            File part=File.createTempFile("track",".tmp",dir);
+            try {
+                try(InputStream in=resolver.openInputStream(uri); OutputStream out=new FileOutputStream(part)) {
+                    if(in==null) throw new IOException();
+                    byte[] buffer=new byte[65536];
+                    int n;
+                    while((n=in.read(buffer))!=-1) out.write(buffer,0,n);
+                }
+                if(part.length()==0 || !part.renameTo(dest)) throw new IOException();
+                return Uri.fromFile(dest);
+            } finally { part.delete(); }
+        }
+    }
+
+    static void removeCopy(Context app,Uri uri) {
+        if(!"file".equals(uri.getScheme()) || uri.getPath()==null) return;
+        File file=new File(uri.getPath());
+        if(importDir(app).equals(file.getParentFile()) && file.getName().matches("[0-9a-f-]{36}[.]audio"))
+            file.delete();
     }
 
     private static void album(ContentResolver resolver,Uri tree,JSONArray tracks) throws Exception {
@@ -116,14 +158,17 @@ public class Picker extends Fragment {
                     Uri uri=clips==null?data.getData():clips.getItemAt(i).getUri();
                     try {
                         if(uri==null || !"content".equals(uri.getScheme())) { error=true; continue; }
-                        resolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        if(request==3) { album(resolver,uri,tracks); continue; }
+                        if(request==3) {
+                            resolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            album(resolver,uri,tracks);
+                            continue;
+                        }
                         String name=uri.getLastPathSegment();
                         try(Cursor c=resolver.query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)) {
                             if(c!=null && c.moveToFirst()) name=c.getString(0);
                         }
                         catch(IllegalArgumentException ignored) { /* provider has no display column */ }
-                        tracks.put(new JSONObject().put("id",uri.toString()).put("title",name));
+                        tracks.put(new JSONObject().put("id",keepTrack(app,uri).toString()).put("title",name));
                     } catch(Exception e) { error=true; }
                 }
                 PlayerService.report(tracks,error);
