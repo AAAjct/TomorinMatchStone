@@ -9,14 +9,12 @@ namespace PenguinQuarry
     {
         int practiceStep;
         bool trialFired;
-        readonly Text[] skillNames=new Text[4], skillCounts=new Text[4];
-        readonly Image[] chargeBars=new Image[4];
         // Only assume bonuses guaranteed before play. Unknown puzzle outcomes are
         // collected by Resolve and automatically carried to the next action.
         int Ready => Practice ? (trialFired?0:1<<(practiceStep%4)) :
             run.NextEffects(region==5 || (region==0 && run.combo==4) || (region==2 && (chain+1)%3==0));
         int Automatic => run.Chain(Ready);
-        static readonly string[] Actions={"重击","磁吸","穿透","喷发"};
+        static readonly string[] Actions={"炸开","吸矿","开钻","喷发"};
         static readonly string[,] Uses={
             {"范围碎岩","吸走散矿","打穿整排","引爆半面矿脉"},
             {"范围配对","吸出配对","整排配对","大范围配对"},
@@ -70,7 +68,6 @@ namespace PenguinQuarry
         {
             skillAge=0;
             int seen=0, count=0;
-            string label="";
             for(int i=0;i<4;i++) delay[i]=2;
             while(ready!=0)
             {
@@ -78,7 +75,6 @@ namespace PenguinQuarry
                 {
                     if((ready&(1<<i))==0) continue;
                     delay[i]=.07f*count++;
-                    label+=(label.Length==0?"":" → ")+Actions[i];
                     if(i!=2) waves[i].rectTransform.anchoredPosition=new Vector2(338+pos.x,-300-pos.y);
                 }
                 seen|=ready;
@@ -91,7 +87,7 @@ namespace PenguinQuarry
                 beams[1].rectTransform.anchoredPosition=new Vector2(338+pos.x,-510);
             }
             nova=run.Nova(seen);
-            shockCount=nova || run.Meteor(seen)?4:(seen&Hammer)!=0 && run.ranks[32]>0?1:0;
+            shockCount=nova || run.Meteor(seen)?4:(seen&Hammer)!=0 && run.ActiveRanks[32]>0?1:0;
             for(int i=0;i<aftershocks.Length;i++)
             {
                 var wave=aftershocks[i];
@@ -101,7 +97,7 @@ namespace PenguinQuarry
                 wave.rectTransform.anchoredPosition=shockCount==1 ? new Vector2(818-pos.x,-720+pos.y) :
                     new Vector2(440+274*(i%2),-410-200*(i/2));
             }
-            if(count>1) Toast(nova?Talents[46]:run.Meteor(seen)?Talents[44]:label);
+            if(count>1 && (nova || run.Meteor(seen))) Toast(Captions[nova?46:44]);
             AnimateAction(0);
         }
 
@@ -113,7 +109,7 @@ namespace PenguinQuarry
             {
                 if(i==2) continue;
                 float t=(skillAge-delay[i])/.34f;
-                waves[i].enabled=t>=0 && t<1;
+                waves[i].enabled=region!=0 && t>=0 && t<1;
                 if(waves[i].enabled)
                     waves[i].Draw(i==1?1-t:t,i==3?213:137,BranchColor[GearBranches[i]]);
             }
@@ -121,7 +117,7 @@ namespace PenguinQuarry
             for(int i=0;i<2;i++)
             {
                 bool on=region!=0 && beamTime>=0 && beamTime<1 &&
-                    (i==0 || (run.ranks[6]>0 && region!=2 && region!=5));
+                    (i==0 || (run.ActiveRanks[6]>0 && region!=2 && region!=5));
                 beams[i].gameObject.SetActive(on);
                 if(on)
                     beams[i].rectTransform.localScale=new Vector3((i==0?1:.72f)*Mathf.Min(1,.3f+6*beamTime),
@@ -130,63 +126,17 @@ namespace PenguinQuarry
             for(int i=0;i<shockCount;i++)
             {
                 float t=(skillAge-.1f-i*.045f)/.31f;
-                aftershocks[i].enabled=t>=0 && t<1;
+                aftershocks[i].enabled=region!=0 && t>=0 && t<1;
                 if(aftershocks[i].enabled) aftershocks[i].Draw(t,nova?194:110,nova?Cyan:Gold);
             }
             if(skillAge>=.56f) skillAge=1;
         }
 
-        void MakeActions()
-        {
-            var strip=Area(stage,"Tools",19,83,710,77);
-            ui.Box(strip,376,7,2,60,Steel);
-            streak=ui.Label(strip,"",390,-1,312,76,22,White,TextAnchor.MiddleRight);
-            streak.font=ui.Medium;
-            for(int i=0;i<4;i++)
-            {
-                int x=9+91*i;
-                skillNames[i]=ui.Label(strip,Actions[i],x,-2,74,33,24,White,emphasis:true);
-                skillCounts[i]=ui.Label(strip,"",x,29,74,30,21,Pale);
-                skillCounts[i].font=ui.Medium;
-                ui.Box(strip,x+8,61,58,5,Ink);
-                chargeBars[i]=ui.Box(strip,x+8,61,0,5,BranchColor[GearBranches[i]]);
-            }
-        }
-
-        void RefreshActions()
-        {
-            int ready=Ready, all=run.Chain(ready);
-            for(int i=0;i<4;i++)
-            {
-                int bit=1<<i;
-                bool owned=Practice || i==0 || run.levels[i]>0;
-                bool on=(all&bit)!=0;
-                var tint=BranchColor[GearBranches[i]];
-                skillNames[i].color=!owned?Pale:on?tint:White;
-                skillCounts[i].color=on?White:Hex("DFEAE2");
-                skillCounts[i].text=!owned?"未买":on?((ready&bit)==0?"连锁":"就绪"):Practice?"—":i switch
-                {
-                    0 => run.strikes%run.Interval+"/"+run.Interval,
-                    1 => run.crates+"/4",
-                    2 => run.depth+"/4",
-                    _ => Mathf.FloorToInt(100*Mathf.Clamp01(run.heat/run.HeatGoal))+"%"
-                };
-                float fill=i switch
-                {
-                    0 => run.strikes%run.Interval/(float)run.Interval,
-                    1 => run.crates/4f,
-                    2 => run.depth/4f,
-                    _ => run.heat/run.HeatGoal
-                };
-                chargeBars[i].rectTransform.sizeDelta=new Vector2(58*(on?1:!owned || Practice?0:Mathf.Clamp01(fill)),5);
-            }
-        }
-
         string EffectName(int i)
         {
-            if(i==0 && region==5) return "连走"+(2+run.ranks[1])+"段";
-            if(i==2 && run.ranks[6]>0 && region!=2 && region!=5) return "贯穿行列";
-            if(i==3 && run.ranks[11]>0) return region==5?"完成星轨":region==2?"全屏晶雨":"全清";
+            if(i==0 && region==5) return "连走"+(2+run.ActiveRanks[1])+"段";
+            if(i==2 && run.ActiveRanks[6]>0 && region!=2 && region!=5) return "贯穿行列";
+            if(i==3 && run.ActiveRanks[11]>0) return region==5?"完成星轨":region==2?"全屏晶雨":"全清";
             return Uses[region,i];
         }
 
@@ -198,21 +148,23 @@ namespace PenguinQuarry
             if(Practice) { practiceStep++; trialFired=true; }
             else run.Fire(mask);
             PlayAction(ready,pos);
-            Burst(pos+new Vector2(338,300),true);
+            Burst(MiningPoint(pos+new Vector2(338,300)),true);
             sound.Strike(true);
-            if (region!=0) RefreshActions();
             return mask;
         }
 
         // One union per move. Overlapping hits never collect the same tile twice.
-        int Footprint(int origin,int w,int h,int skills,int live,int priority=0)
+        int Footprint(int origin,int w,int h,int skills,int live,int priority=0) =>
+            FootprintFor(run,origin,w,h,skills,live,priority);
+
+        static int FootprintFor(QuarryRun run,int origin,int w,int h,int skills,int live,int priority)
         {
             if(run.Nova(skills)) return live;
             int area=1<<origin;
             if((skills&Hammer)!=0)
             {
-                if(run.ranks[32]>0) area|=Cross(w*h-1-origin,w,h);
-                if((skills&Beam)!=0 && run.ranks[40]>0)
+                if(run.ActiveRanks[32]>0) area|=Cross(w*h-1-origin,w,h);
+                if((skills&Beam)!=0 && run.ActiveRanks[40]>0)
                 {
                     int first=origin/w*w;
                     area|=Cross(first,w,h)|Cross(first+w-1,w,h);
@@ -223,14 +175,14 @@ namespace PenguinQuarry
             for(int j=0;j<w*h;j++)
             {
                 int x=Mathf.Abs(j%w-origin%w), y=Mathf.Abs(j/w-origin/w);
-                if(((skills&Hammer)!=0 && ((x<=1 && y<=1) || (run.ranks[1]>0 && x+y<=2))) ||
-                   ((skills&Beam)!=0 && (y==0 || (run.ranks[6]>0 && x==0) || (run.ranks[33]>0 && x==y))) ||
-                   ((skills&Erupt)!=0 && (run.ranks[11]>0 || ((x+y)&1)==0)))
+                if(((skills&Hammer)!=0 && ((x<=1 && y<=1) || (run.ActiveRanks[1]>0 && x+y<=2))) ||
+                   ((skills&Beam)!=0 && (y==0 || (run.ActiveRanks[6]>0 && x==0) || (run.ActiveRanks[33]>0 && x==y))) ||
+                   ((skills&Erupt)!=0 && (run.ActiveRanks[11]>0 || ((x+y)&1)==0)))
                     area|=1<<j;
             }
             if((skills&Magnet)!=0)
             {
-                int left=(2+run.ranks[13])*(1+run.ranks[15]);
+                int left=(2+run.ActiveRanks[13])*(1+run.ActiveRanks[15]);
                 for(int pass=0;pass<2;pass++)
                 {
                     int candidates=live & ~area & (pass==0?priority:live);
@@ -238,7 +190,7 @@ namespace PenguinQuarry
                     {
                         int target=candidates & -candidates;
                         area|=target;
-                        if(run.ranks[35]>0) area|=Cross(CountBits(target-1),w,h);
+                        if(run.ActiveRanks[35]>0) area|=Cross(CountBits(target-1),w,h);
                         candidates&=~area;
                         left--;
                     }

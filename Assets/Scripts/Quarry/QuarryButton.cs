@@ -8,8 +8,8 @@ namespace PenguinQuarry
     public sealed class QuarryButton : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
         IPointerClickHandler, IPointerDownHandler, IPointerUpHandler
     {
-        public Action click, rightClick, press, release;
-        public Action<bool> hover;
+        public Action click, doubleClick, press;
+        public Action<PointerEventData> hold, release;
         Graphic surface;
         Color normal;
         bool over;
@@ -21,18 +21,29 @@ namespace PenguinQuarry
             surface.color = over && normal.a>0 ? Color.Lerp(normal, QuarryUI.White, .13f) : normal;
         }
 
-        public void OnPointerEnter(PointerEventData data) { over = true; Paint(normal); hover?.Invoke(true); }
-        public void OnPointerExit(PointerEventData data) { over = false; Paint(normal); hover?.Invoke(false); release?.Invoke(); }
+        public void OnPointerEnter(PointerEventData data) { over = true; Paint(normal); }
+        public void OnPointerExit(PointerEventData data) { over = false; Paint(normal); release?.Invoke(data); }
         public void OnPointerClick(PointerEventData data)
         {
-            if (data.button == PointerEventData.InputButton.Left) click?.Invoke();
-            else if (data.button == PointerEventData.InputButton.Right && !data.dragging) rightClick?.Invoke();
+            if (data.button != PointerEventData.InputButton.Left) return;
+            if (doubleClick != null && data is UnityEngine.InputSystem.UI.ExtendedPointerEventData touch &&
+                touch.device is UnityEngine.InputSystem.Touchscreen && data.pointerDrag &&
+                data.pointerDrag.TryGetComponent<QuarryTreeView>(out var tree))
+            {
+                tree.Tap(this);
+                return;
+            }
+            if (doubleClick != null && data.clickCount > 0 && data.clickCount % 2 == 0)
+                doubleClick();
+            else click?.Invoke();
         }
         public void OnPointerDown(PointerEventData data)
         {
-            if (data.button == PointerEventData.InputButton.Left) press?.Invoke();
+            if (data.button != PointerEventData.InputButton.Left) return;
+            press?.Invoke();
+            hold?.Invoke(data);
         }
-        public void OnPointerUp(PointerEventData data) => release?.Invoke();
-        void OnDisable() { over = false; if (surface) Paint(normal); release?.Invoke(); }
+        public void OnPointerUp(PointerEventData data) => release?.Invoke(data);
+        void OnDisable() { over = false; if (surface) Paint(normal); release?.Invoke(null); }
     }
 }

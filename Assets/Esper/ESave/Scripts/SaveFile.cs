@@ -236,7 +236,8 @@ namespace Esper.ESave
                     TypeNameAssemblyFormatHandling = TypeNameAssemblyFormatHandling.Full
                 };
 
-                string json = JsonConvert.SerializeObject(saveData, Formatting.Indented, jsonSerializerSettings);
+                string json = saveFileSetupData.encodeJson?.Invoke(saveData)
+                    ?? JsonConvert.SerializeObject(saveData, Formatting.Indented, jsonSerializerSettings);
 
                 // Encryption method
                 switch (encryptionMethod)
@@ -303,7 +304,9 @@ namespace Esper.ESave
                     TypeNameAssemblyFormatHandling = TypeNameAssemblyFormatHandling.Full
                 };
 
-                saveData = JsonConvert.DeserializeObject<Dictionary<string, SavableObject>>(json, jsonSerializerSettings);
+                saveData = saveFileSetupData.decodeJson != null
+                    ? saveFileSetupData.decodeJson(json)
+                    : JsonConvert.DeserializeObject<Dictionary<string, SavableObject>>(json, jsonSerializerSettings);
 
                 if (saveData == null)
                 {

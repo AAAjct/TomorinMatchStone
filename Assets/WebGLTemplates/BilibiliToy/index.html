@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>{{{ PRODUCT_NAME }}}</title>
+  <style>
+    html,body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; background:#14283a }
+    main { position:fixed; inset:0; top:max(calc(env(safe-area-inset-top,0px) + var(--title,0px)),var(--top,0px)); right:max(env(safe-area-inset-right,0px),var(--right,0px)); bottom:max(env(safe-area-inset-bottom,0px),var(--bottom,0px)); left:max(env(safe-area-inset-left,0px),var(--left,0px)) }
+    canvas { display:block; width:100%; height:100%; outline:none; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
+    #fullscreen { position:absolute; right:0; top:29%; transform:translateY(-50%); padding:9px 5px; border:1px solid #efbc6d; border-right:0; border-radius:7px 0 0 7px; background:#14283adb; color:#f6e9cb; cursor:pointer }
+    #fullscreen:hover { background:#35605e }
+    #fullscreen svg { display:block; width:18px; height:18px }
+    html.expanded main { inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px) }
+    #status { position:absolute; inset:0; display:grid; place-content:center; gap:16px; text-align:center; background:#14283a; color:#f6e9cb; font:16px system-ui,sans-serif }
+    progress { width:min(60vw,300px); accent-color:#efbc6d }
+  </style>
+</head>
+<body>
+  <main>
+    <canvas id="game" tabindex="0" aria-label="{{{ PRODUCT_NAME }}}"></canvas>
+    <button id="fullscreen" type="button" title="全屏" aria-label="全屏" hidden>
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 8V2H8 M12 2H18V8 M18 12V18H12 M8 18H2V12"/></svg>
+    </button>
+    <div id="status" role="status">{{{ PRODUCT_NAME }}} · 加载中<progress max="1" value="0"></progress></div>
+  </main>
+  <script>
+    const canvas = document.querySelector('#game');
+    const splash = document.querySelector('#status');
+    const bar = splash.querySelector('progress');
+    const build = './Build/';
+    const config = {
+      dataUrl: build + '{{{ DATA_FILENAME }}}',
+      frameworkUrl: build + '{{{ FRAMEWORK_FILENAME }}}',
+      codeUrl: build + '{{{ CODE_FILENAME }}}',
+#if MEMORY_FILENAME
+      memoryUrl: build + '{{{ MEMORY_FILENAME }}}',
+#endif
+#if SYMBOLS_FILENAME
+      symbolsUrl: build + '{{{ SYMBOLS_FILENAME }}}',
+#endif
+      streamingAssetsUrl: './StreamingAssets',
+      companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+      productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+      productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+      matchWebGLToCanvasSize: false
+    };
+
+    // The Toy web player may overlay its header without reporting container insets.
+    const frame = canvas.parentElement;
+    const mobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+
+    // Only app WebViews need a header allowance before the SDK reports its insets.
+    if (/BiliApp/i.test(navigator.userAgent)) frame.style.setProperty('--title', '56px');
+
+    const fullscreen = document.querySelector('#fullscreen');
+    const root = document.documentElement;
+    const nativeFull = () => document.fullscreenElement || document.webkitFullscreenElement;
+    function showFull(active) {
+      root.classList.toggle('expanded', active);
+      fullscreen.title = active ? '退出全屏' : '全屏';
+      fullscreen.setAttribute('aria-label', fullscreen.title);
+      fullscreen.querySelector('path').setAttribute('d', active
+        ? 'M1 7H7V1 M13 1V7H19 M19 13H13V19 M7 19V13H1'
+        : 'M2 8V2H8 M12 2H18V8 M18 12V18H12 M8 18H2V12');
+      resizeGame();
+    }
+    for (const event of ['fullscreenchange','webkitfullscreenchange'])
+      document.addEventListener(event, () => showFull(!!nativeFull()));
+    fullscreen.onclick = async () => {
+      canvas.focus({preventScroll:true});
+      if (nativeFull()) return (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      if (root.classList.contains('expanded')) return showFull(false);
+      try {
+        await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+      } catch {
+        // The embedding page may deny native fullscreen. Fill its viewport instead.
+        showFull(true);
+        fullscreen.title = '浏览器未允许全屏，点击恢复窗口';
+      }
+    };
+
+    // Keep the drawing buffer sharp after a resize, rotation or Toy overlay change.
+    function resizeGame() {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) return;
+      // Match QuarryGame.Layout: the 530-unit shop moves below the mine on narrow screens.
+      const shopWidth = h > w * .86 ? 0 : 530 * Math.min(w / 1320, h / 900);
+      fullscreen.style.right = Math.round(shopWidth) + 'px';
+      // Rasterize small Chinese labels near the UI design resolution even on low-DPR WebViews.
+      const minimum = mobile ? (w < h ? 1440 / w : 1080 / h) : 1.5;
+      const ratio = Math.max(1, Math.min(Math.max(1.5, minimum, window.devicePixelRatio || 1),
+        mobile ? 4 : 3, Math.sqrt(5200000 / (w * h))));
+      const width = Math.round(w * ratio), height = Math.round(h * ratio);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+    }
+    resizeGame();
+    window.addEventListener('resize', resizeGame);
+    if (window.ResizeObserver) new ResizeObserver(resizeGame).observe(canvas);
+
+    function applyInsets({safeArea, immersive}) {
+      frame.style.setProperty('--title', immersive === false ? '56px' : '0px');
+      for (const side of ['top','right','bottom','left']) {
+        const value = safeArea?.[side];
+        if (Number.isFinite(value)) frame.style.setProperty('--' + side, Math.max(0,value) + 'px');
+      }
+      resizeGame();
+    }
+    async function connectToy() {
+      const toy = window.toy;
+      let receivedChange = false;
+      try {
+        if (await toy.isSupport('onContainerChange')) {
+          toy.onContainerChange(state => {
+            receivedChange = true;
+            applyInsets(state);
+          });
+        }
+      } catch {}
+      try {
+        if (await toy.isSupport('getContainerState')) {
+          const initial = await toy.getContainerState();
+          if (!receivedChange) applyInsets(initial);
+        }
+      } catch {}
+    }
+    const sdk = document.createElement('script');
+    sdk.src = 'https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js';
+    sdk.onload = connectToy;
+    document.head.appendChild(sdk);
+
+    canvas.addEventListener('pointerdown', () => canvas.focus({preventScroll:true}));
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('wheel', e => e.preventDefault(), {passive:false});
+    canvas.addEventListener('keydown', e => {
+      if (['Space','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+    });
+
+    function failed(error) {
+      console.error(error);
+      splash.textContent = '游戏加载失败，请刷新重试或更换浏览器';
+    }
+
+    const loader = document.createElement('script');
+    loader.src = build + '{{{ LOADER_FILENAME }}}';
+    loader.onerror = failed;
+    loader.onload = async () => {
+      try {
+        const game = await createUnityInstance(canvas, config, p => bar.value = p);
+        const setHidden = hidden => game.SendMessage('QuarryWeb', 'SetPageHidden', hidden ? 1 : 0);
+        document.addEventListener('visibilitychange', () => setHidden(document.hidden));
+        window.addEventListener('pagehide', () => setHidden(true));
+        window.addEventListener('pageshow', () => setHidden(document.hidden));
+        if (document.hidden) setHidden(true);
+        resizeGame();
+        splash.remove();
+        fullscreen.hidden = false;
+      } catch (error) { failed(error); }
+    };
+    document.body.appendChild(loader);
+  </script>
+</body>
+</html>

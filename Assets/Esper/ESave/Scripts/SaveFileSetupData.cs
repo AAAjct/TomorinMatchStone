@@ -23,6 +23,10 @@ namespace Esper.ESave
         public bool addToStorage = true;
         public bool backgroundTask;
 
+        // Optional runtime codec. Other saves keep the default ESave format.
+        [System.NonSerialized] public System.Func<System.Collections.Generic.Dictionary<string, SavableObjects.SavableObject>, string> encodeJson;
+        [System.NonSerialized] public System.Func<string, System.Collections.Generic.Dictionary<string, SavableObjects.SavableObject>> decodeJson;
+
         /// <summary>
         /// Constructor.
         /// </summary>

@@ -32,52 +32,55 @@ namespace PenguinQuarry
         {
             mesh.Clear();
             float t=progress;
-            float radiusNow=radius*(1-Mathf.Pow(1-t,3));
-            Color rim=Color.Lerp(QuarryUI.White,color,t*1.8f);
-            rim.a=(1-t)*.92f;
-            void Quad(Vector2 a,Vector2 b,Vector2 c,Vector2 d,Color tint)
+            float fade=1-t;
+            float reach=radius*(1-fade*fade*fade);
+            Color rim=color;
+            rim.a=.62f*Mathf.SmoothStep(0,1,t/.16f)*Mathf.SmoothStep(0,1,fade);
+            Color edge=rim;
+            edge.a=0;
+            float feather=Mathf.Min(reach,2+4*fade);
+            for(int i=0;i<Directions.Length;i++)
             {
+                Vector2 a=Directions[i];
                 int n=mesh.currentVertCount;
-                mesh.AddVert(a,tint,Vector2.zero);
-                mesh.AddVert(b,tint,Vector2.zero);
-                mesh.AddVert(c,tint,Vector2.zero);
-                mesh.AddVert(d,tint,Vector2.zero);
-                mesh.AddTriangle(n,n+1,n+2);
-                mesh.AddTriangle(n,n+2,n+3);
-            }
-            float inner=Mathf.Max(0,radiusNow-14*(1-t));
-            for(int i=0;i<Directions.Length-1;i++)
-            {
-                Vector2 a=Directions[i], b=Directions[i+1];
-                Quad(a*inner,a*radiusNow,b*radiusNow,b*inner,rim);
-                if (i%3!=0) continue;
-                float len=radiusNow*(.86f+.05f*(i%7));
-                // Keep the impact silhouette readable even when several tools pay out together.
-                float width=i%5+4;
-                float tailRatio=.32f+.62f*t;
-                switch (pattern)
+                mesh.AddVert(a*(reach-feather),edge,Vector2.zero);
+                mesh.AddVert(a*reach,rim,Vector2.zero);
+                mesh.AddVert(a*(reach+feather),edge,Vector2.zero);
+                if (i==0 || (i%12<2 && pattern!=Pattern.Gems)) continue;
+                for(int j=n;j<n+2;j++)
                 {
-                    case Pattern.Cross:
-                        len*=.68f+.96f*Mathf.Pow(Mathf.Abs(2*a.x*a.y),8);
-                        break;
-                    case Pattern.Drill:
-                        len*=.54f+1.24f*Mathf.Pow(Mathf.Abs(a.x),6);
-                        break;
-                    case Pattern.Gems:
-                        tailRatio=.88f;
-                        width*=1.65f;
-                        break;
-                    case Pattern.Vent:
-                        len*=.76f+.64f*Mathf.Max(0,a.y);
-                        width*=1.4f;
-                        break;
+                    mesh.AddTriangle(j-3,j-2,j+1);
+                    mesh.AddTriangle(j-3,j+1,j);
                 }
-                Vector2 side=new Vector2(-a.y,a.x)*(1-t)*width;
-                Vector2 tip=a*len;
-                Vector2 tail=tip*tailRatio;
-                Color c=i%2==0?color:QuarryUI.White;
-                c.a=1-t;
-                Quad(tail,tip-side,tip+a*26*(1-t),tip+side,c);
+            }
+
+            // Double-ended crystal facets: quick white core, coloured tip and a fading tail.
+            Color hot=Color.Lerp(color,Color.white,.8f);
+            hot.a=Mathf.Clamp01(fade*1.7f);
+            Color tip=color;
+            tip.a=fade;
+            for(int i=0;i<48;i+=pattern==Pattern.Burst?6:3)
+            {
+                Vector2 a=Directions[i];
+                float length=pattern switch
+                {
+                    Pattern.Cross => i%12==0 ? .8f : 1.36f,
+                    Pattern.Drill => .8f+.62f*Mathf.Pow(a.x,6),
+                    Pattern.Gems => 1.18f,
+                    Pattern.Vent => .84f+.54f*Mathf.Max(0,a.y),
+                    _ => i%12==0 ? 1.2f : .76f
+                };
+                bool major=i%6==0;
+                float size=radius*fade*(major?.36f:.17f);
+                Vector2 center=a*(reach*length*(major?1:.73f)+size*.56f);
+                Vector2 width=new Vector2(-a.y,a.x)*size*(pattern==Pattern.Gems?.36f:.17f);
+                int n=mesh.currentVertCount;
+                mesh.AddVert(center-a*size,edge,Vector2.zero);
+                mesh.AddVert(center+width,hot,Vector2.zero);
+                mesh.AddVert(center+a*size,tip,Vector2.zero);
+                mesh.AddVert(center-width,hot,Vector2.zero);
+                mesh.AddTriangle(n,n+1,n+3);
+                mesh.AddTriangle(n+1,n+2,n+3);
             }
         }
     }

@@ -9,7 +9,10 @@ using UnityEngine.Events;
 
 namespace Esper.ESave.Threading
 {
-    public class SaveFileOperation
+    #if UNITY_6000_7_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+#endif
+    public partial class SaveFileOperation
     {
         /// <summary>
         /// The current state of the operation.

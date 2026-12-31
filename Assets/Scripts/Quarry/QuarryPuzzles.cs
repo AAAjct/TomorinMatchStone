@@ -310,17 +310,17 @@ namespace PenguinQuarry
         void ExtendPath(int from,int skills)
         {
             int startDepth=depth;
-            int reach=(skills&Hammer)!=0?2+run.ranks[1]:0;
-            if((skills&Erupt)!=0) reach+=run.ranks[11]>0?edgeCount:5;
-            if((skills&Magnet)!=0) reach+=(1+run.ranks[13])*(1+run.ranks[15]);
+            int reach=(skills&Hammer)!=0?2+run.ActiveRanks[1]:0;
+            if((skills&Erupt)!=0) reach+=run.ActiveRanks[11]>0?edgeCount:5;
+            if((skills&Magnet)!=0) reach+=(1+run.ActiveRanks[13])*(1+run.ActiveRanks[15]);
             bool beam=(skills&Beam)!=0;
-            int bends=run.ranks[6]+2*run.ranks[33];
+            int bends=run.ActiveRanks[6]+2*run.ActiveRanks[33];
             if((skills&Hammer)!=0)
             {
-                reach+=2*run.ranks[32];
-                if(beam) reach+=3*run.ranks[40]+6*run.ranks[44];
+                reach+=2*run.ActiveRanks[32];
+                if(beam) reach+=3*run.ActiveRanks[40]+6*run.ActiveRanks[44];
             }
-            if((skills&Magnet)!=0) reach+=2*run.ranks[35];
+            if((skills&Magnet)!=0) reach+=2*run.ActiveRanks[35];
             if(run.Nova(skills)) reach=edgeCount;
             while(depth<edgeCount)
             {

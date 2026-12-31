@@ -3,87 +3,109 @@ using UnityEngine;
 
 namespace PenguinQuarry
 {
+    [Serializable]
     public sealed class QuarrySound : IDisposable
     {
-        readonly AudioSource music, effects, bass;
-        readonly AudioClip impact=Thump();
-        readonly AudioClip starRise=Chime(false), starLand=Chime(true);
+        AudioSource effects, bass;
+        AudioClip impact, stoneHit, rewardSoft, rewardBright;
+        AudioClip[] stoneHits;
+        static readonly int[] StrikeOrder={0,1,3,2,1,0,2,3,1,2,0,3};
+        int strikeIndex;
         float nextStrike, nextCue;
-        readonly AudioClip crystal = Load("Crystal"), glint = Load("Glint");
-        readonly AudioClip tap = Load("Button"), buy = Load("Coin"), discover = Load("Discover");
+        float lastReward=-1, denseUntil;
+        bool Dense => Time.unscaledTime<denseUntil;
+        AudioClip tap, buy, claim, slide, toggle;
 
         static AudioClip Load(string name) => Resources.Load<AudioClip>("Quarry/" + name);
 
-        public QuarrySound(GameObject owner, bool muted = false)
+        public QuarrySound(GameObject owner)
         {
-            music = owner.AddComponent<AudioSource>();
+            RestoreClips();
             effects = owner.AddComponent<AudioSource>();
             bass = owner.AddComponent<AudioSource>();
             bass.playOnAwake=false;
-            music.playOnAwake = effects.playOnAwake = false;
-            music.volume = .32f;
-            music.loop = true;
-            music.clip = Load("SunlitValley");
-            Muted = muted;
-            music.Play();
+            effects.playOnAwake = false;
         }
 
-        public bool Muted { set => music.mute = effects.mute = bass.mute = value; }
-        public void Tap() => effects.PlayOneShot(tap,.45f);
-        public void Buy() => effects.PlayOneShot(buy,.45f);
+        // Generated clips may be unloaded while scripts reload, even if the sources survive.
+        public void RestoreClips()
+        {
+            if (stoneHits==null || stoneHits.Length!=4)
+                stoneHits=new AudioClip[4];
+            for (int i=0;i<stoneHits.Length;i++)
+                if (!stoneHits[i]) stoneHits[i]=Load("StoneClack"+(i+1));
+            if (!impact) impact=Thump(false);
+            if (!stoneHit) stoneHit=Thump(true);
+            if (!rewardSoft) rewardSoft=Load("JadeSoft");
+            if (!rewardBright) rewardBright=Load("JadeBright");
+            if (!tap) tap=Load("Button");
+            if (!claim) claim=Load("UIReward");
+            if (!slide) slide=Load("UISlide");
+            if (!toggle) toggle=Load("UIToggle");
+            if (!buy) buy=Load("Coin");
+        }
+
+        public float Volume
+        {
+            set
+            {
+                effects.mute=bass.mute=false;
+                effects.volume=bass.volume=value;
+            }
+        }
+        // The canvas can be disabled while a panel callback is still running.
+        void PlayEffect(AudioClip clip,float volume)
+        {
+            if (effects && effects.isActiveAndEnabled) effects.PlayOneShot(clip,volume);
+        }
+
+        public void Claim() => PlayEffect(claim,.33f);
+        public void Slide() => PlayEffect(slide,.23f);
+        public void Toggle() => PlayEffect(toggle,.28f);
+        public void Tap() => PlayEffect(tap,.45f);
+        public void Talent() => PlayEffect(rewardBright,.12f);
+        public void Buy() => PlayEffect(buy,.45f);
 
         public void Strike(bool heavy)
         {
             float now=Time.unscaledTime;
-            if (now<nextStrike) return;
-            nextStrike=now+.25f;
-            bass.PlayOneShot(impact,heavy?.17f:.12f);
+            if (now<nextStrike || !bass || !bass.isActiveAndEnabled) return;
+            nextStrike=now+(Dense?.32f:.25f);
+            if (Dense) bass.PlayOneShot(impact,(heavy?.17f:.12f)*.62f);
+            else bass.PlayOneShot(stoneHit,heavy?.18f:.145f);
         }
 
-        void Cue(AudioClip clip,float volume)
+        void Cue(bool bright)
         {
             float now=Time.unscaledTime;
             if (now<nextCue) return;
-            nextCue=now+.6f;
-            effects.PlayOneShot(clip,volume);
+            // At most one reward per burst, even when several events land together.
+            nextCue=now+(Dense?.85f:.6f);
+            PlayEffect(bright ? rewardBright : rewardSoft,Dense?.036f:.058f);
         }
 
         public void Reward(int region, bool heavy, bool perfect)
         {
-            if (region==0) Strike(heavy);
-            if (perfect) Cue(crystal,.12f);
-            else if (region!=0 && region!=3) Cue(glint,heavy?.13f:.09f);
-        }
-
-        public void RichOre(bool jackpot) => Cue(jackpot?discover:glint,.12f);
-
-        public void Star(bool landed=false) => Cue(landed?starLand:starRise,.12f);
-
-        // A bright rising fifth over the pick, resolved an octave higher at the tree.
-        static AudioClip Chime(bool landed)
-        {
-            const int rate=32000;
-            var samples=new float[rate/2];
-            void Bell(double hz,double delay,double volume)
+            float now=Time.unscaledTime;
+            if (now-lastReward<.15f) denseUntil=now+.3f;
+            lastReward=now;
+            if (region==0)
             {
-                for (int i=(int)(delay*rate);i<samples.Length;i++)
-                {
-                    double t=i/(double)rate-delay, phase=2*Math.PI*hz*t;
-                    double tone=Math.Sin(phase)+.32*Math.Sin(phase*2.01)*Math.Exp(-13*t)
-                        +.14*Math.Sin(phase*3.97)*Math.Exp(-29*t);
-                    samples[i]+=(float)(tone*volume*Math.Min(1,t*450)*Math.Exp(-9*t)
-                        *Math.Min(1,(samples.Length-i)/320.0));
-                }
+                // 76 ms samples fit between strikes at the 12 Hz cap.
+                var clip=stoneHits[StrikeOrder[strikeIndex]];
+                strikeIndex=(strikeIndex+1)%StrikeOrder.Length;
+                PlayEffect(clip ? clip : stoneHit,(heavy?.21f:.17f)*(Dense?.62f:1f));
             }
-            if (landed) Bell(1568,0,.64);
-            else { Bell(784,0,.56); Bell(1175,.092,.49); }
-            var clip=AudioClip.Create(landed?"Star arrival":"Star lift",samples.Length,1,rate,false);
-            clip.SetData(samples,0);
-            return clip;
+            if (perfect) Cue(true);
+            else if (region!=0 && region!=3) Cue(heavy);
         }
+
+        public void RichOre(bool jackpot) => Cue(jackpot);
+        public void Star(bool landed=false) => Cue(landed);
+        public void Discover() => Cue(true);
 
         // One short, rounded knock without debris or rebounds.
-        static AudioClip Thump()
+        static AudioClip Thump(bool crisp)
         {
             const int rate=32000;
             var samples=new float[rate/5];
@@ -92,26 +114,23 @@ namespace PenguinQuarry
                 double t=i/(double)rate;
                 double phase=2*Math.PI*(155*t+1.4*(1-Math.Exp(-45*t)));
                 double envelope=Math.Min(1,t*100)*Math.Exp(-25*t)*Math.Min(1,(samples.Length-i)/320.0);
-                samples[i]=(float)(Math.Sin(phase)*envelope);
+                double hit=Math.Sin(phase)*envelope;
+                // A short stone contact stays audible above the music on small speakers.
+                if (crisp)
+                    hit+=Math.Min(1,t*1400)*Math.Exp(-115*t)*
+                        (.36*Math.Sin(2*Math.PI*1020*t)+.23*Math.Sin(2*Math.PI*2370*t));
+                samples[i]=(float)hit;
             }
-            var clip=AudioClip.Create("Rock impact",samples.Length,1,rate,false);
+            var clip=AudioClip.Create(crisp?"Stone hit":"Rock impact",samples.Length,1,rate,false);
             clip.SetData(samples,0);
             return clip;
         }
 
-        public void Discover()
-        {
-            effects.PlayOneShot(glint,.28f);
-            effects.PlayOneShot(discover,.39f);
-        }
-
         public void Dispose()
         {
-            UnityEngine.Object.Destroy(starRise);
-            UnityEngine.Object.Destroy(starLand);
             UnityEngine.Object.Destroy(impact);
+            UnityEngine.Object.Destroy(stoneHit);
             UnityEngine.Object.Destroy(bass);
-            UnityEngine.Object.Destroy(music);
             UnityEngine.Object.Destroy(effects);
         }
     }

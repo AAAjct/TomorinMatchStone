@@ -10,9 +10,12 @@ using UnityEngine;
 namespace Esper.ESave
 {
     [RequireComponent(typeof(SaveFileSetup)), DefaultExecutionOrder(-1)]
-    public class SaveStorage : MonoBehaviour
+    #if UNITY_6000_7_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+#endif
+    public partial class SaveStorage : MonoBehaviour
     {
-        public Dictionary<string, SaveFile> saves = new();
+        [System.NonSerialized] public Dictionary<string, SaveFile> saves = new();
         private SaveFile savePathsFile;
 
         /// <summary>

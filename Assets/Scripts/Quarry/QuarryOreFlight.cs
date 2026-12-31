@@ -6,7 +6,7 @@ namespace PenguinQuarry
 {
     public sealed partial class QuarryGame
     {
-        // One atlas for the small pixel ores and the soft light behind a real star crystal.
+        // One atlas for the cartoon ore chips and the soft light behind a real star crystal.
         Texture2D oreTiles;
         QuarryParticles starLight, starDrops;
         const int FlightCount=12, TrailCount=8;
@@ -14,59 +14,20 @@ namespace PenguinQuarry
         struct Flight { public Vector2 origin; public float start; }
         readonly Flight[] flights=new Flight[FlightCount];
         int flying;
-        static readonly Rect StarUV=new Rect(1f/3,0,1f/3,.5f);
         static readonly Rect LightUV=new Rect(5f/6,0,1f/6,1);
 
         void MakeOreEffects()
         {
-            const int size=12;
-            oreTiles=new Texture2D(size*6,size,TextureFormat.RGBA32,false) {
-                name="Ore chips", filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp
-            };
-            string[] chunk={
-                "............","....###.....","..##543#....",".#544322##..",
-                ".#44332243#.",".#33221433#.",".#21321422#.",".#11221112#.",
-                "..##11111#..","....#####...","............","............"
-            };
-            string[] shard={
-                "............","......###...","....##544#..","...#54332#..",
-                "...#44221#..","..#543221#..","..#43321#...","..#43221#...",
-                "..#3211#....","...#11#.....","....##......","............"
-            };
-            string[] nugget={
-                "............","............","...####.....","..#5443###..",
-                "..#4423543#.",".#32224332#.",".#54313221#.",".#4322121#..",
-                "..#22111#...","...#####....","............","............"
-            };
-            void Paint(int tile,string[] rows,string dark,string mid,string bright,string shine)
-            {
-                Color[] colors={Clear,Ink,Hex(dark),Hex(mid),Hex(bright),Hex(shine),Color.white};
-                for(int y=0;y<size;y++)
-                    for(int x=0;x<size;x++)
-                        oreTiles.SetPixel(tile*size+x,size-1-y,colors[".#12345".IndexOf(rows[y][x])]);
-            }
-            Paint(0,chunk,"414570","737CAA","A3ACD6","E1EEFF");
-            Paint(1,chunk,"005B54","00A36F","22EB9F","AAFFD6");
-            Paint(2,shard,"552288","943DE0","C982FF","F1D0FF");
-            Paint(3,nugget,"A94710","EE850B","FFCA22","FFF588");
-            Paint(4,nugget,"88203D","EA354E","FF7753","FFD89A");
-            for(int y=0;y<size;y++)
-                for(int x=0;x<size;x++)
-                {
-                    float a=Mathf.Clamp01(1-new Vector2(x-5.5f,y-5.5f).sqrMagnitude/32);
-                    oreTiles.SetPixel(size*5+x,y,new Color(1,1,1,a*a));
-                }
-            oreTiles.Apply(false,true);
-            luckIcon.texture=oreTiles;
-            loot=QuarryParticles.Create(world,"Flying ore",2*LootCount+MaxOreSparks+1,oreTiles);
+            oreTiles=Resources.Load<Texture2D>("QuarryOreChips");
+            loot=QuarryParticles.Create(field,"Flying ore",2*LootCount+MaxOreSparks+1,oreTiles);
             // Both overlays sit above the shop but below dialogs. Neither participates in raycasts.
             starLight=QuarryParticles.Create(root,"Crystal light",FlightCount*(TrailCount+2),oreTiles);
-            starDrops=QuarryParticles.Create(root,"Star crystals",FlightCount,items);
+            starDrops=QuarryParticles.Create(root,"Inspiration mushrooms",FlightCount,ui.itemIcons);
             flying=0;
         }
 
         static readonly Color[] OreColors={White,Green,Hex("D6A5FF"),Gold,Hex("FF755D")};
-        static readonly Color[] OreGlow={Clear,Hex("26EB893F"),Hex("B166FF72"),Hex("FFBA28A8"),Hex("FF3D2CD0")};
+        static readonly Color[] OreGlow={Clear,Hex("26EB891C"),Hex("B166FF30"),Hex("FFBA2842"),Hex("FF3D2C52")};
         static Rect OreTile(int tier) => new Rect(tier/6f,0,1f/6,1);
         static readonly string[] OreLabels=System.Array.ConvertAll(Ores,
             ore=>ore.name+" ×"+ore.value.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture));
@@ -83,7 +44,7 @@ namespace PenguinQuarry
             oreOrigin=new Vector2(pos.x,-pos.y);
             oreBurstTier=tier;
             oreBurstAt=clock;
-            if (tier>=3) sound.RichOre(tier==4);
+            if (region!=0 && tier>=3) sound.RichOre(tier==4);
         }
 
         void DrawOreBurst()
@@ -94,14 +55,15 @@ namespace PenguinQuarry
             if (t>=1) { oreBurstTier=0; return; }
             float fade=1-t;
             Color glow=OreGlow[tier];
-            glow.a*=fade;
-            loot.Add(oreOrigin,80+tier*52,0,glow,LightUV);
-            int count=(tier-1)*6;
+            glow.a*=fade*Mathf.SmoothStep(0,1,t/.14f);
+            loot.Add(oreOrigin,56+tier*32,0,glow,LightUV);
+            int count=(tier-1)*4;
             for (int i=0;i<count;i++)
             {
                 float angle=i*(Mathf.PI*2/count)+t*.42f;
                 float r=(1-fade*fade)*(tier*39+15)*(i%2==0?1:.68f);
-                var p=oreOrigin+new Vector2(Mathf.Cos(angle)*r,Mathf.Sin(angle)*r-85*t*t);
+                if (region==0) r*=.4f*actors.localScale.x;
+                var p=oreOrigin+new Vector2(Mathf.Cos(angle)*r,Mathf.Sin(angle)*r-(region==0?0:85*t*t));
                 loot.Add(p,(19+5*tier)*fade,angle,Color.white,OreTile(tier));
             }
         }
@@ -153,6 +115,8 @@ namespace PenguinQuarry
                 Vector2 p=offset+FlightPoint(f.origin,target-offset,t);
                 float size=(44+66*Mathf.Clamp01(t*5)-48*Mathf.SmoothStep(0,1,(t-.32f)/.68f))
                     *Mathf.Max(.68f,1-.055f*(flying-1));
+                if (region==0)
+                    size*=1.22f+.22f*(1-Mathf.SmoothStep(0,1,(t-.20f)/.16f));
                 for(int j=1;j<=TrailCount;j++)
                 {
                     float back=t-j*.017f;
@@ -160,13 +124,13 @@ namespace PenguinQuarry
                     var tail=offset+FlightPoint(f.origin,target-offset,back);
                     float fade=1-j*.1f;
                     if (j%2==0)
-                        starLight.Add(tail+new Vector2(0,j%4==0?9:-11),22*fade,0,new Color(1,.95f,.58f,1),LightUV);
+                        starLight.Add(tail+new Vector2(0,j%4==0?9:-11),22*fade,0,new Color(1,.95f,.58f,.46f*fade),LightUV);
                     else
-                        starLight.Add(tail,size*.92f*fade,0,new Color(.15f,.94f,1,.95f*fade),LightUV);
+                        starLight.Add(tail,size*.92f*fade,0,new Color(.15f,.94f,1,.34f*fade),LightUV);
                 }
-                starLight.Add(p,size*2.15f,0,new Color(.18f,.85f,1,.95f),LightUV);
-                starLight.Add(p,size*1.46f,0,new Color(1,.95f,.58f,.96f),LightUV);
-                starDrops.Add(p,size,Mathf.Sin(t*6.28f)*.27f,Color.white,StarUV);
+                starLight.Add(p,size*1.65f,0,new Color(.18f,.85f,1,.32f),LightUV);
+                starLight.Add(p,size*1.46f,0,new Color(1,.95f,.58f,.36f),LightUV);
+                starDrops.Add(p,size,Mathf.Sin(t*6.28f)*.27f,Color.white,MushroomUV);
             }
         }
     }

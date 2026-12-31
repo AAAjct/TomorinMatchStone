@@ -9,7 +9,7 @@ namespace PenguinQuarry
 {
     public sealed partial class QuarryGame
     {
-        static readonly string[] Modes = { "连镐碎岩", "琥珀配对", "溪谷接晶", "连锁爆破", "紫晶点灯", "星轨一笔画" };
+        static readonly string[] Modes = { "配石碎岩", "琥珀配对", "溪谷接晶", "连锁爆破", "紫晶点灯", "星轨一笔画" };
         bool Practice => !run.CanMine(region);
         int region, round;
         RectTransform board, play;
@@ -25,9 +25,9 @@ namespace PenguinQuarry
                 int x=38+i%3*278, y=88+i/3*213;
                 Transform card=i==region ? ui.Box(panel,x,y,266,201,Steel,"Frame").transform :
                     Button(panel,x,y,266,201,Blue,()=>{ EnterZone(id); Close(); }).transform;
-                var art = ui.Art(card,regions,8,7,250,111);
-                art.uvRect = Tile(i,true);
-                ui.Label(card,Regions[i],0,65,266,46,28,White,TextAnchor.MiddleCenter,2);
+                var art = ui.Art(card,i==0 ? valley : regions,8,7,250,111);
+                art.uvRect = i==0 ? new Rect(0,.145f,1,.71f) : Tile(i,true);
+                ui.Label(card,Regions[i],0,65,266,46,28,White,TextAnchor.MiddleCenter);
                 ui.Label(card,Modes[i],0,118,266,40,22,White);
                 bool unlocked=run.CanMine(i);
                 string tag = unlocked ? (i==region ? "当前矿区" : "去这里") :
@@ -52,18 +52,29 @@ namespace PenguinQuarry
             practiceStep=0;
             trialFired=false;
             miningHold=null;
+            pendingTap=null;
+            if ((region==0)!=(id==0))
+            {
+                // Rock bursts use local offsets; expedition flights use world control points.
+                System.Array.Clear(arrival,0,arrival.Length);
+                System.Array.Clear(lives,0,lives.Length);
+            }
             region=id;
+            run.SetRegion(id);
+            talentButton.gameObject.SetActive(id==0);
+            SpaceNavigation();
             if (run.CanMine(id)) run.selectedZone=id+1;
             round=0;
             lastReward=clock;
             lastTap=-1;
-            lastTempo=0;
+            autoAngle=null;
             restartAt=0;
             toastUntil=0;
             message.enabled=false;
             var bg=landscape.GetComponent<RawImage>();
-            bg.texture=id==0 ? valley : regions;
+            bg.texture=id==0 ? (skins[1] ? skins[1] : valley) : regions;
             bg.uvRect=id==0 ? new Rect(0,0,1,1) : Tile(id);
+            LayoutActors();
             boulder.gameObject.SetActive(id==0);
             play=Area(board,Modes[id],0,0,480,390);
             if (id!=0)
@@ -75,16 +86,18 @@ namespace PenguinQuarry
             {
                 ResetVeins();
                 var target=Bind(ui.Box(play,-145,0,630,390,Clear),null);
-                target.press=()=>
+                target.hold=data=>
                 {
-                    Mine(LocalPointer());
-                    if (Pointer.current is Mouse)
-                    {
-                        miningHold=(RectTransform)target.transform;
-                        repeatAt=clock+.25f;
-                    }
+                    if (lostFocus || dialog || miningHold!=null) return;
+                    miningHold=data;
+                    repeatAt=clock+.25f;
+                    var at=LocalPointer(data.position);
+                    pendingTap=at;
                 };
-                target.release=()=>miningHold=null;
+                target.release=data=>
+                {
+                    if (data==null || data.pointerId==miningHold?.pointerId) miningHold=null;
+                };
             }
             if (id==1) MakeCards();
             if (id==2) MakeRiver();
@@ -121,8 +134,7 @@ namespace PenguinQuarry
             switch(region)
             {
                 case 0:
-                    if (miningHold) RepeatMining();
-                    if (Keyboard.current?.spaceKey.wasPressedThisFrame==true) Mine(KeyStrike);
+                    TickMining();
                     break;
                 case 1:
                     if (hideAt>0 && clock>=hideAt) Cover();
@@ -134,7 +146,7 @@ namespace PenguinQuarry
                     break;
                 case 5:
                     if (clock>hintAt) HintStar();
-                    Trace();
+                    if (lostFocus || dialog) lastPin=-1; else Trace();
                     break;
             }
         }
@@ -147,21 +159,9 @@ namespace PenguinQuarry
         {
             oreLeft=(1<<VeinCount)-1;
         }
-        RectTransform miningHold;
+        // The input module updates the original finger's position until its up/exit event.
+        UnityEngine.EventSystems.PointerEventData miningHold;
         float repeatAt;
-
-        void RepeatMining()
-        {
-            var mouse=Mouse.current;
-            if (mouse==null || !mouse.leftButton.isPressed ||
-                !RectTransformUtility.RectangleContainsScreenPoint(miningHold,mouse.position.ReadValue()))
-            {
-                miningHold=null;
-                return;
-            }
-            // The first repeat distinguishes a hold from a click. TryTap gates every swing.
-            if (clock>=repeatAt) Mine(LocalPointer());
-        }
 
         static readonly Vector2 KeyStrike=new Vector2(182,192);
         static int ClosestVein(Vector2 at,int remaining)
@@ -179,23 +179,53 @@ namespace PenguinQuarry
 
         static double MiningQuality(int hits) => 1+.035*(CountBits(hits)-1);
         float lastTap=-1;
-        void Mine(Vector2 at)
+        Vector2? pendingTap;
+
+        int autoStrikeIndex;
+        float? autoAngle;
+        static float StrikeAngle(int index) => 14+12*Mathf.Sin((index%144)*(Mathf.PI*2*55/144));
+        readonly System.Random impactRandom=new();
+        Vector2 RandomRockPoint()
         {
-            // Reject before spending a skill, changing ore, playing effects or accruing heat.
-            if (dialog || region!=0 || run.Seal || !run.TryTap(clock)) return;
-            at.x=Mathf.Clamp(at.x,80,370);
-            at.y=Mathf.Clamp(at.y,108,302);
+            // Uniform area on the visible stone face, independent of gameplay RNG.
+            float angle=(float)impactRandom.NextDouble()*2*Mathf.PI;
+            float r=Mathf.Sqrt((float)impactRandom.NextDouble());
+            return new Vector2(257+98*r*Mathf.Cos(angle),230+60*r*Mathf.Sin(angle));
+        }
+
+        void TickMining()
+        {
+            // Coalesce pointer, space and automatic input before consuming the shared cooldown.
+            bool focused=!dialog && !lostFocus && Application.isFocused;
+            if (!focused) pendingTap=null;
+            var space=focused ? Keyboard.current?.spaceKey : null;
+            bool pressed=space?.wasPressedThisFrame==true;
+            if (pressed) pendingTap=KeyStrike;
+            Vector2? inputPoint=pendingTap;
+            if (focused && miningHold!=null && clock>=repeatAt) inputPoint??=LocalPointer(miningHold.position);
+            if (!pressed && space?.isPressed==true) inputPoint??=KeyStrike;
+            bool automatic=!Practice && run.AutoActive;
+            if (!inputPoint.HasValue && !automatic) return;
+            if (run.Seal || !run.TryTap(clock)) return;
+            pendingTap=null;
+            bool assisted=automatic && inputPoint.HasValue;
+            Vector2 at=inputPoint ?? KeyStrike;
             if(oreLeft==0) ResetVeins();
-            int target=ClosestVein(at,oreLeft);
-            int powers=Cast(Vein(target));
-            int hits=Footprint(target,5,3,powers,oreLeft);
-            for(int i=0;i<VeinCount;i++)
+            // Only snap the game logic to a vein. Visual feedback follows the pointer.
+            var aim=new Vector2(Mathf.Clamp(at.x,80,370),Mathf.Clamp(at.y,108,302));
+            int target=ClosestVein(aim,oreLeft);
+            // Keep the original vein selection and payout; move only the visual strike.
+            autoAngle=null;
+            if (!inputPoint.HasValue)
             {
-                if((hits&(1<<i))==0) continue;
-                Burst(Vein(i)+new Vector2(338,300),false);
+                autoAngle=StrikeAngle(autoStrikeIndex++);
+                SampleAutoSwing(0);
+                at=RandomRockPoint();
             }
+            int powers=Cast(at);
+            int hits=Footprint(target,5,3,powers,oreLeft);
             oreLeft&=~hits;
-            Reward(MiningQuality(hits),run.combo==4 || oreLeft==0,at);
+            Reward(MiningQuality(hits),run.combo==4 || oreLeft==0,at,assisted:assisted);
         }
 
         // 2. Matching pairs. Mismatches stay visible briefly, then turn back over.
@@ -310,7 +340,7 @@ namespace PenguinQuarry
             for (int i=0;i<5;i++)
             {
                 int id=i;
-                Bind(ui.Box(play,16+90*i,59,89,301,i%2==0?Blue:Hex("224566"),"Frame"),()=>cartLane=id);
+                Bind(ui.Box(play,16+90*i,59,89,301,i%2==0?Blue:Hex("224566"),"Frame"),()=>{ cartLane=id; sound.Toggle(); });
             }
             ui.Box(play,18,341,444,6,Steel);
             for(int i=0;i<5;i++) stream[i]=ui.Icon(play,4,0,0,46);
@@ -330,10 +360,10 @@ namespace PenguinQuarry
         }
         void River(float dt)
         {
-            var key=Keyboard.current;
+            var key=lostFocus || dialog ? null : Keyboard.current;
             if (key?.leftArrowKey.wasPressedThisFrame==true || key?.aKey.wasPressedThisFrame==true) cartLane=Mathf.Max(0,cartLane-1);
             else if (key?.rightArrowKey.wasPressedThisFrame==true || key?.dKey.wasPressedThisFrame==true) cartLane=Mathf.Min(4,cartLane+1);
-            else if (Pointer.current!=null && Pointer.current.delta.ReadValue().sqrMagnitude>.1f)
+            else if (!lostFocus && !dialog && Pointer.current!=null && Pointer.current.delta.ReadValue().sqrMagnitude>.1f)
             {
                 var pos=LocalPointer();
                 if (pos.x>=15 && pos.x<=465 && pos.y>=45 && pos.y<=385) cartLane=(int)Mathf.Clamp((pos.x-15)/90,0,4);
@@ -344,7 +374,7 @@ namespace PenguinQuarry
             fall=Mathf.Min(1,fall+dt*((effects&Erupt)!=0?1.8f:.54f));
             float x=60+90*lane;
             crystal.anchoredPosition=new Vector2(x-31,-55-fall*219);
-            int range=(effects&Magnet)!=0?(2+run.ranks[13])*(1+run.ranks[15]):(effects&Hammer)!=0?1+Mathf.Min(run.ranks[1],1):0;
+            int range=(effects&Magnet)!=0?(2+run.ActiveRanks[13])*(1+run.ActiveRanks[15]):(effects&Hammer)!=0?1+Mathf.Min(run.ActiveRanks[1],1):0;
             if((effects&(Erupt|Beam))!=0) range=4;
             int sweep=Footprint(lane,5,1,effects,31);
             for(int i=0;i<5;i++)
@@ -371,9 +401,10 @@ namespace PenguinQuarry
             Reward((haul?1.68:1)+.07*(CountBits(sweep)-1),haul,hit);
         }
 
-        Vector2 LocalPointer()
+        Vector2 LocalPointer() => LocalPointer(Pointer.current.position.ReadValue());
+        Vector2 LocalPointer(Vector2 screen)
         {
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(board,Pointer.current.position.ReadValue(),null,out var p);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(board,screen,null,out var p);
             return new Vector2(p.x,-p.y);
         }
     }
